@@ -152,7 +152,7 @@ export function PostCard({
         </div>
       ) : null}
 
-      <footer className="mt-3 flex items-center gap-1 border-t pt-2">
+      <footer className="mt-3 flex flex-wrap items-center gap-1 border-t pt-2">
         <Button
           size="sm"
           variant="ghost"
@@ -177,7 +177,7 @@ export function PostCard({
           <Bookmark className={cn('h-4 w-4', saved && 'fill-current')} />
           {saved ? t('feed.saved') : t('feed.save')}
         </Button>
-        <div className="ms-auto flex items-center gap-1">
+        <div className="ms-auto flex flex-wrap items-center gap-1">
           <ReportDialog targetType="post" targetId={post.id} label={displayName} />
           <button
             type="button"

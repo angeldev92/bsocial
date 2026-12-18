@@ -106,7 +106,7 @@ export function HomePage() {
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section className="space-y-4">
           <Feed />
 

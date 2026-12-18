@@ -160,7 +160,7 @@ export function MessagesPage() {
         </Button>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
         <section className="card divide-y overflow-hidden">
           {(requests.data?.items.length ?? 0) > 0 ? (
             <div className="bg-surface-2/60">

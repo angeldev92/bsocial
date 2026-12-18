@@ -220,7 +220,7 @@ export function ProfilePage() {
           <p className="max-w-sm text-xs text-muted">{t('profile.restrictedBody')}</p>
         </div>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.3fr_1fr]">
           <section className="card space-y-4 p-5">
             <h2 className="text-sm font-semibold">{t('settings.profile')}</h2>
             {data.bio ? <p className="whitespace-pre-line text-sm leading-relaxed">{data.bio}</p> : null}

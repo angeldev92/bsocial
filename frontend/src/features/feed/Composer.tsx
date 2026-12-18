@@ -135,7 +135,7 @@ export function Composer({
           ) : null}
           {error ? <p className="mt-2 text-xs text-[color:var(--danger)]">{error}</p> : null}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={fileInput}
                 type="file"
@@ -173,8 +173,8 @@ export function Composer({
               <span
                 className={
                   remaining < 200
-                    ? 'whitespace-nowrap text-xs text-[color:var(--danger)]'
-                    : 'whitespace-nowrap text-xs text-muted'
+                    ? 'whitespace-nowrap text-[11px] text-[color:var(--danger)]'
+                    : 'hidden whitespace-nowrap text-[11px] text-muted sm:inline'
                 }
               >
                 {t('feed.charsLeft', { count: remaining })}

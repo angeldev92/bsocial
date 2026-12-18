@@ -362,7 +362,7 @@ export function PageDetailPage() {
         </form>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
         <section className="space-y-3">
           {posts.isLoading ? <Skeleton className="h-28 w-full" /> : null}
           {(posts.data?.items.length ?? 0) === 0 && !posts.isLoading ? (
