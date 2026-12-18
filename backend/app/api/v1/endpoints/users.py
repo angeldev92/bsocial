@@ -8,6 +8,8 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentUser, DbSession, OptionalUser, PaginationParams
 from app.core.errors import ForbiddenError, NotFoundError
+from app.models import User
+from app.models.enums import UserRole, UserStatus
 from app.schemas.common import Message, Page
 from app.schemas.user import PublicUser, UserCard
 from app.services import auth as auth_service
@@ -16,9 +18,16 @@ from app.services import profiles as profile_service
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-def _require(username: str, db: DbSession):
+def _require(username: str, db: DbSession, viewer: User | None = None) -> User:
+    """Resolve a username to an account the viewer is allowed to know about.
+
+    Banned, suspended, deactivated and deleted accounts are indistinguishable from
+    accounts that never existed, except to an administrator who must moderate them.
+    """
     target = auth_service.get_user_by_username(db, username)
     if target is None:
+        raise NotFoundError("Account not found")
+    if target.status != UserStatus.ACTIVE and not (viewer is not None and viewer.role == UserRole.ADMIN):
         raise NotFoundError("Account not found")
     return target
 
@@ -37,13 +46,13 @@ def directory(
 
 @router.get("/{username}", response_model=PublicUser)
 def profile(username: str, db: DbSession, viewer: OptionalUser) -> PublicUser:
-    target = _require(username, db)
+    target = _require(username, db, viewer)
     return profile_service.public_user(db, target, viewer)
 
 
 @router.get("/{username}/followers", response_model=Page[UserCard])
 def followers(username: str, db: DbSession, viewer: OptionalUser, page: PaginationParams) -> Page[UserCard]:
-    target = _require(username, db)
+    target = _require(username, db, viewer)
     public = profile_service.public_user(db, target, viewer)
     if public.restricted and viewer is not None and viewer.id != target.id:
         raise ForbiddenError("This account is private")
@@ -54,7 +63,7 @@ def followers(username: str, db: DbSession, viewer: OptionalUser, page: Paginati
 
 @router.get("/{username}/following", response_model=Page[UserCard])
 def following(username: str, db: DbSession, viewer: OptionalUser, page: PaginationParams) -> Page[UserCard]:
-    target = _require(username, db)
+    target = _require(username, db, viewer)
     public = profile_service.public_user(db, target, viewer)
     if public.restricted and viewer is not None and viewer.id != target.id:
         raise ForbiddenError("This account is private")
@@ -65,7 +74,7 @@ def following(username: str, db: DbSession, viewer: OptionalUser, page: Paginati
 
 @router.post("/{username}/follow", response_model=Message)
 def follow(username: str, db: DbSession, user: CurrentUser) -> Message:
-    target = _require(username, db)
+    target = _require(username, db, user)
     row = profile_service.follow(db, user, target)
     db.commit()
     return Message(message="Follow request sent" if row.status.value == "pending" else "Following")
@@ -73,7 +82,7 @@ def follow(username: str, db: DbSession, user: CurrentUser) -> Message:
 
 @router.delete("/{username}/follow", response_model=Message)
 def unfollow(username: str, db: DbSession, user: CurrentUser) -> Message:
-    target = _require(username, db)
+    target = _require(username, db, user)
     profile_service.unfollow(db, user, target)
     db.commit()
     return Message(message="Unfollowed")
@@ -81,7 +90,7 @@ def unfollow(username: str, db: DbSession, user: CurrentUser) -> Message:
 
 @router.post("/{username}/block", response_model=Message)
 def block(username: str, db: DbSession, user: CurrentUser) -> Message:
-    target = _require(username, db)
+    target = _require(username, db, user)
     profile_service.block(db, user, target)
     db.commit()
     return Message(message="Account blocked")
@@ -89,7 +98,7 @@ def block(username: str, db: DbSession, user: CurrentUser) -> Message:
 
 @router.delete("/{username}/block", response_model=Message)
 def unblock(username: str, db: DbSession, user: CurrentUser) -> Message:
-    target = _require(username, db)
+    target = _require(username, db, user)
     profile_service.unblock(db, user, target)
     db.commit()
     return Message(message="Account unblocked")

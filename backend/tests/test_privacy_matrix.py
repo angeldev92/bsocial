@@ -115,9 +115,12 @@ def test_blocked_user_cannot_follow_or_see_details(client, scenario):
     assert client.post("/api/v1/users/owner_acc/follow", headers=blocked_headers).status_code == 403
 
 
-def test_avatar_media_is_public_but_owner_only_media_is_not(client, scenario):
-    # Avatars are public profile assets: they stay readable for any viewer.
-    assert client.get(scenario["avatar_url"]).status_code == 200
+def test_avatar_media_follows_the_profile_visibility(client, scenario):
+    # The owner in this scenario has a private profile, so the photo is private too.
+    assert client.get(scenario["avatar_url"]).status_code == 404
+    assert client.get(scenario["avatar_url"], headers=scenario["headers"]["stranger"]).status_code == 404
+    assert client.get(scenario["avatar_url"], headers=scenario["headers"]["owner"]).status_code == 200
+    assert client.get(scenario["avatar_url"], headers=scenario["headers"]["follower"]).status_code == 200
     # Unknown media ids are never resolvable, regardless of the viewer.
     missing = "/api/v1/media/00000000-0000-4000-8000-000000000000"
     assert client.get(missing, headers=scenario["headers"]["owner"]).status_code == 404
