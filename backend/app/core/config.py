@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     public_base_url: str = "http://localhost:5173"
 
     # --- secrets / tokens ----------------------------------------------
-    secret_key: str = "dev-only-insecure-secret-change-me-please-32chars"
+    # No default: the application refuses to start without a real secret.
+    # Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+    secret_key: str = Field(min_length=32, description="Signing key for tokens and 2FA encryption")
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 30
     email_token_ttl_minutes: int = 60
@@ -35,7 +37,7 @@ class Settings(BaseSettings):
     refresh_cookie_secure: bool = False
 
     # --- database -------------------------------------------------------
-    database_url: str = "postgresql+psycopg://burn:burn@localhost:5432/burn"
+    database_url: str = "postgresql+psycopg://bsocial:bsocial@localhost:5432/bsocial"
     db_pool_size: int = 10
     db_max_overflow: int = 20
     db_echo: bool = False
