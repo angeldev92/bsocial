@@ -10,6 +10,7 @@ import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { HomePage } from '@/features/home/HomePage';
 import { DiscoverPage } from '@/features/people/DiscoverPage';
 import { FriendsPage } from '@/features/friends/FriendsPage';
+import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage';
@@ -44,6 +45,16 @@ export function App() {
           <ProtectedRoute>
             <AppShell>
               <DiscoverPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <NotificationsPage />
             </AppShell>
           </ProtectedRoute>
         }

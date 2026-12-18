@@ -47,6 +47,15 @@ class FollowStatus(StrEnum):
     ACCEPTED = "accepted"
 
 
+class NotificationType(StrEnum):
+    REACTION = "reaction"
+    COMMENT = "comment"
+    REPLY = "reply"
+    FOLLOW = "follow"
+    FRIEND_REQUEST = "friend_request"
+    FRIEND_ACCEPTED = "friend_accepted"
+
+
 class FriendshipStatus(StrEnum):
     PENDING = "pending"
     ACCEPTED = "accepted"

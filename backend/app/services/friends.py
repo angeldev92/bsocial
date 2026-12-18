@@ -77,6 +77,7 @@ def send_request(db: Session, user: User, target: User) -> Friendship:
         db.add(row)
         db.flush()
         audit.record(db, action="friends.request_sent", actor_id=user.id, target_type="user", target_id=target.id)
+        _notify_friend(db, user, target, row, accepted=False)
         return row
 
     if existing.status == FriendshipStatus.ACCEPTED:
@@ -114,6 +115,10 @@ def respond(db: Session, user: User, row: Friendship, *, accept: bool) -> Friend
     row.status = FriendshipStatus.ACCEPTED if accept else FriendshipStatus.DECLINED
     row.responded_at = datetime.now(timezone.utc)
     db.flush()
+    if accept:
+        requester = db.get(User, row.requester_id)
+        if requester is not None:
+            _notify_friend(db, user, requester, row, accepted=True)
     audit.record(
         db,
         action="friends.request_accepted" if accept else "friends.request_declined",
@@ -199,3 +204,17 @@ def friends_of(db: Session, target: User, viewer: User | None, limit: int, offse
     total = len(friends)
     page = friends[offset: offset + limit]
     return _cards(db, viewer, page), total
+
+
+def _notify_friend(db: Session, actor: User, recipient: User, row: Friendship, *, accepted: bool) -> None:
+    from app.models.enums import NotificationType
+    from app.services import notifications as notification_service
+
+    notification_service.notify(
+        db,
+        recipient_id=recipient.id,
+        actor_id=actor.id,
+        kind=NotificationType.FRIEND_ACCEPTED if accepted else NotificationType.FRIEND_REQUEST,
+        target_type="friendship",
+        target_id=row.id,
+    )

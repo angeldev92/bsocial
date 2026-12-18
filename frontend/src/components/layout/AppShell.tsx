@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Compass, Home, LogOut, Palette, Settings, Shield, User as UserIcon, Users } from 'lucide-react';
 import { Brand } from './Brand';
+import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { Avatar } from '@/components/ui/Avatar';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useI18n } from '@/i18n';
@@ -60,6 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="mt-6 space-y-3">
+          {user ? <NotificationBell /> : null}
           <button type="button" onClick={cycleTheme} className="nav-item w-full" title={t('common.theme')}>
             <Palette className="h-5 w-5" />
             <span>{t(`themes.${theme}`)}</span>
@@ -89,6 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b bg-bg/85 px-4 py-3 backdrop-blur lg:hidden">
         <Brand compact />
         <div className="flex items-center gap-2">
+          <NotificationBell compact />
           <button type="button" onClick={cycleTheme} className="btn btn-ghost btn-sm" aria-label={t('common.theme')}>
             <Palette className="h-4 w-4" />
           </button>

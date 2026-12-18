@@ -297,6 +297,21 @@ def update_settings(db: Session, user: User, payload: dict) -> User:
     return user
 
 
+def _notify_follow(db: Session, follower: User, target: User, row: Follow) -> None:
+    from app.models.enums import NotificationType
+    from app.services import notifications as notification_service
+
+    if row.status == FollowStatus.ACCEPTED:
+        notification_service.notify(
+            db,
+            recipient_id=target.id,
+            actor_id=follower.id,
+            kind=NotificationType.FOLLOW,
+            target_type="user",
+            target_id=follower.id,
+        )
+
+
 def follow(db: Session, follower: User, target: User, *, ip: str | None = None) -> Follow:
     if follower.id == target.id:
         raise ValidationError("You cannot follow yourself")
@@ -320,6 +335,7 @@ def follow(db: Session, follower: User, target: User, *, ip: str | None = None) 
     db.flush()
     audit.record(db, action="social.follow", actor_id=follower.id, target_type="user", target_id=target.id,
                  metadata={"status": row.status.value}, ip_address=ip)
+    _notify_follow(db, follower, target, row)
     return row
 
 

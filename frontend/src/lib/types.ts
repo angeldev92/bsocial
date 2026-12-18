@@ -221,3 +221,37 @@ export interface FriendRequests {
   incoming: FriendRequest[];
   outgoing: FriendRequest[];
 }
+
+export type NotificationType =
+  | 'reaction'
+  | 'comment'
+  | 'reply'
+  | 'follow'
+  | 'friend_request'
+  | 'friend_accepted';
+
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  actor: UserCard | null;
+  target_type: string | null;
+  target_id: string | null;
+  payload: { excerpt?: string } | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationPage {
+  items: AppNotification[];
+  total: number;
+  unread: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface NotificationPreference {
+  type: NotificationType;
+  in_app: boolean;
+  email: boolean;
+}

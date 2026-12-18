@@ -10,8 +10,12 @@ import type {
   FriendRequest,
   FriendRequests,
   LoginEvent,
+  AppNotification,
   Me,
   Media,
+  NotificationPage,
+  NotificationPreference,
+  NotificationType,
   Page,
   Post,
   ReactionKind,
@@ -282,6 +286,21 @@ export const api = {
     accept: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/accept`, { method: 'POST' }),
     decline: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/decline`, { method: 'POST' }),
     remove: (username: string) => rawRequest<{ message: string }>(`/friends/${username}`, { method: 'DELETE' }),
+  },
+  notifications: {
+    list: (params: { limit?: number; offset?: number; unread?: boolean } = {}) => {
+      const search = new URLSearchParams();
+      if (params.limit) search.set('limit', String(params.limit));
+      if (params.offset) search.set('offset', String(params.offset));
+      if (params.unread) search.set('unread', 'true');
+      return rawRequest<NotificationPage>(`/notifications?${search.toString()}`);
+    },
+    unreadCount: () => rawRequest<{ unread: number }>('/notifications/unread-count'),
+    read: (id: string) => rawRequest<AppNotification>(`/notifications/${id}/read`, { method: 'POST' }),
+    readAll: () => rawRequest<{ message: string }>('/notifications/read-all', { method: 'POST' }),
+    preferences: () => rawRequest<NotificationPreference[]>('/notifications/preferences'),
+    updatePreference: (type: NotificationType, input: { in_app?: boolean; email?: boolean }) =>
+      rawRequest<NotificationPreference>(`/notifications/preferences/${type}`, { method: 'PATCH', body: input }),
   },
   admin: {
     users: (params: { q?: string; status?: string; limit?: number; offset?: number } = {}) => {

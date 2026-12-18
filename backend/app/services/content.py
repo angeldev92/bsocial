@@ -179,6 +179,7 @@ def set_reaction(db: Session, user: User, *, target_type: str, target_id: uuid.U
     else:
         existing.kind = kind
     db.flush()
+    _notify_reaction(db, user, target_type, target_id)
 
 
 def remove_reaction(db: Session, user: User, *, target_type: str, target_id: uuid.UUID) -> None:
@@ -221,6 +222,7 @@ def add_comment(db: Session, user: User, post: Post, body: str, parent_id: uuid.
     db.add(comment)
     db.flush()
     audit.record(db, action="content.comment_created", actor_id=user.id, target_type="comment", target_id=comment.id)
+    _notify_comment(db, user, post, comment, parent_id)
     return comment
 
 
@@ -461,3 +463,60 @@ def reaction_summary(db: Session, viewer: User | None, *, target_type: str, targ
             )
         )
     return {"reaction_count": int(count or 0), "my_reaction": mine}
+
+
+def _notify_reaction(db: Session, user: User, target_type: str, target_id: uuid.UUID) -> None:
+    from app.models.enums import NotificationType
+    from app.services import notifications as notification_service
+
+    if target_type == "content":
+        content = db.get(Content, target_id)
+        if content is None:
+            return
+        notification_service.notify(
+            db,
+            recipient_id=content.author_id,
+            actor_id=user.id,
+            kind=NotificationType.REACTION,
+            target_type="post",
+            target_id=target_id,
+        )
+    else:
+        comment = db.get(Comment, target_id)
+        if comment is None:
+            return
+        notification_service.notify(
+            db,
+            recipient_id=comment.author_id,
+            actor_id=user.id,
+            kind=NotificationType.REACTION,
+            target_type="comment",
+            target_id=comment.id,
+        )
+
+
+def _notify_comment(db: Session, user: User, post: Post, comment: Comment, parent_id: uuid.UUID | None) -> None:
+    from app.models.enums import NotificationType
+    from app.services import notifications as notification_service
+
+    notification_service.notify(
+        db,
+        recipient_id=post.content.author_id,
+        actor_id=user.id,
+        kind=NotificationType.COMMENT,
+        target_type="post",
+        target_id=post.id,
+        payload={"excerpt": comment.body[:120]},
+    )
+    if parent_id is not None:
+        parent = db.get(Comment, parent_id)
+        if parent is not None:
+            notification_service.notify(
+                db,
+                recipient_id=parent.author_id,
+                actor_id=user.id,
+                kind=NotificationType.REPLY,
+                target_type="comment",
+                target_id=comment.id,
+                payload={"excerpt": comment.body[:120]},
+            )

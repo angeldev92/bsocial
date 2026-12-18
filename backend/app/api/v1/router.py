@@ -2,7 +2,17 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import account, admin, auth, content, friends, health, media, users
+from app.api.v1.endpoints import (
+    account,
+    admin,
+    auth,
+    content,
+    friends,
+    health,
+    media,
+    notifications,
+    users,
+)
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -12,4 +22,5 @@ api_router.include_router(users.router)
 api_router.include_router(media.router)
 api_router.include_router(content.router)
 api_router.include_router(friends.router)
+api_router.include_router(notifications.router)
 api_router.include_router(admin.router)
