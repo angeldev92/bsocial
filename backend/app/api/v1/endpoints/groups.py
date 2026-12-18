@@ -18,6 +18,8 @@ from app.schemas.groups import (
     GroupOut,
     GroupPage,
     GroupUpdate,
+    InviteCard,
+    InviteOut,
     JoinRequestCreate,
     JoinRequestOut,
     JoinResult,
@@ -166,6 +168,58 @@ def remove_member(group_id: uuid.UUID, member_id: uuid.UUID, db: DbSession, user
     group = group_service.get_group(db, group_id, user)
     group_service.kick(db, group, user, member_id)
     return Message(message="Member removed")
+
+
+@router.post("/{group_id}/invites", response_model=InviteOut, status_code=status.HTTP_201_CREATED)
+def create_invite(group_id: uuid.UUID, db: DbSession, user: CurrentUser) -> InviteOut:
+    group = group_service.get_group(db, group_id, user)
+    invite, token = group_service.create_invite(db, group, user)
+    return InviteOut(id=invite.id, token=token, expires_at=invite.expires_at)
+
+
+@router.delete("/{group_id}/invites/{invite_id}", response_model=Message)
+def revoke_invite(group_id: uuid.UUID, invite_id: uuid.UUID, db: DbSession, user: CurrentUser) -> Message:
+    group = group_service.get_group(db, group_id, user)
+    group_service.revoke_invite(db, group, user, invite_id)
+    return Message(message="Invite revoked")
+
+
+@router.get("/invite/{token}", response_model=InviteCard)
+def read_invite(token: str, db: DbSession, user: CurrentUser) -> InviteCard:
+    group, _invite = group_service.resolve_invite(db, token)
+    return InviteCard(**group_service.invite_card(db, group, user))
+
+
+@router.post("/invite/{token}/join", response_model=JoinResult, status_code=status.HTTP_201_CREATED)
+def join_via_invite(
+    token: str, payload: JoinRequestCreate, db: DbSession, user: CurrentUser
+) -> JoinResult:
+    group, invite = group_service.resolve_invite(db, token)
+    outcome, request = group_service.join_via_invite(db, group, invite, user, payload.message)
+    db.refresh(group)
+    # The card is what a nonmember may see; a successful join does not widen it here.
+    return JoinResult(
+        status=outcome,
+        group=_out(db, group, user) if outcome == "joined" else _invite_result(db, group, user),
+        request_id=request.id if request else None,
+    )
+
+
+def _invite_result(db, group, viewer) -> GroupOut:
+    card = group_service.invite_card(db, group, viewer)
+    return GroupOut(
+        id=group.id,
+        slug=group.slug,
+        name=card["name"],
+        description=card["description"],
+        rules=None,
+        privacy=card["privacy"],
+        created_at=group.created_at,
+        member_count=0,
+        my_role=None,
+        is_member=card["is_member"],
+        can_manage=False,
+    )
 
 
 @router.get("/{group_id}/posts", response_model=FeedPage)

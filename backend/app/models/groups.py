@@ -42,6 +42,28 @@ class Group(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __table_args__ = (Index("ix_social_groups_privacy", "privacy"),)
 
 
+class GroupInvite(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """A link a manager hands out. Only the hash of the token is stored.
+
+    The raw token exists once, in the response that created it: a leaked database dump
+    cannot be replayed as invite links, and nothing about the token reaches the logs.
+    """
+
+    __tablename__ = "group_invites"
+
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("social_groups.id", ondelete="CASCADE"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_group_invites_group", "group_id"),)
+
+
 class GroupJoinRequest(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     """One request per person per group; asking again after a decline updates it."""
 

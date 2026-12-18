@@ -78,3 +78,22 @@ class GroupMemberPage(BaseModel):
 
 class RoleUpdate(BaseModel):
     role: ContainerRole
+
+
+class InviteOut(BaseModel):
+    """The token appears here and nowhere else: it is stored only as a hash."""
+
+    id: uuid.UUID
+    token: str
+    expires_at: datetime
+
+
+class InviteCard(BaseModel):
+    """What an invite link shows: enough to recognise the group, nothing from inside it."""
+
+    name: str
+    description: str | None
+    privacy: GroupPrivacy
+    requires_approval: bool
+    is_member: bool
+    request_pending: bool

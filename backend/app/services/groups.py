@@ -7,9 +7,11 @@ deny-by-default: a private group that the viewer is not in does not exist for th
 
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -20,6 +22,7 @@ from app.models import (
     Content,
     ContentContainer,
     Group,
+    GroupInvite,
     GroupJoinRequest,
     MediaFile,
     Post,
@@ -162,6 +165,90 @@ def get_group(db: Session, group_id: uuid.UUID, viewer: User | None) -> Group:
     if group is None or not can_view_group(db, group, viewer):
         raise NotFoundError("Group not found")
     return group
+
+
+# ----------------------------------------------------------------------- invites
+INVITE_TTL = timedelta(days=14)
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.strip().encode()).hexdigest()
+
+
+def create_invite(db: Session, group: Group, user: User) -> tuple[GroupInvite, str]:
+    """Return the invite row and the one-and-only copy of its token."""
+    if role_of(db, group, user) not in {ContainerRole.OWNER, ContainerRole.ADMIN}:
+        raise ForbiddenError("Only the owner or an admin can invite people")
+    if group.deleted_at is not None:
+        raise NotFoundError("Group not found")
+    token = secrets.token_urlsafe(32)
+    invite = GroupInvite(
+        group_id=group.id,
+        token_hash=_hash_token(token),
+        created_by=user.id,
+        expires_at=now() + INVITE_TTL,
+    )
+    db.add(invite)
+    db.flush()
+    audit.record(db, action="groups.invite_created", actor_id=user.id, target_type="group", target_id=group.id)
+    return invite, token
+
+
+def revoke_invite(db: Session, group: Group, user: User, invite_id: uuid.UUID) -> None:
+    if role_of(db, group, user) not in {ContainerRole.OWNER, ContainerRole.ADMIN}:
+        raise ForbiddenError("Only the owner or an admin can revoke an invite")
+    invite = db.get(GroupInvite, invite_id)
+    if invite is None or invite.group_id != group.id or invite.revoked_at is not None:
+        raise NotFoundError("Invite not found")
+    invite.revoked_at = now()
+    db.flush()
+    audit.record(db, action="groups.invite_revoked", actor_id=user.id, target_type="group", target_id=group.id)
+
+
+def resolve_invite(db: Session, token: str) -> tuple[Group, GroupInvite]:
+    """Every failure looks the same: an unknown, expired or revoked token is not found."""
+    if not token or len(token) < 20:
+        raise NotFoundError("Invite not found")
+    invite = db.scalar(select(GroupInvite).where(GroupInvite.token_hash == _hash_token(token)))
+    if invite is None or invite.revoked_at is not None or invite.expires_at <= now():
+        raise NotFoundError("Invite not found")
+    group = db.get(Group, invite.group_id)
+    if group is None or group.deleted_at is not None:
+        raise NotFoundError("Invite not found")
+    return group, invite
+
+
+def invite_card(db: Session, group: Group, viewer: User | None) -> dict:
+    """Only what a person needs to recognise the group and ask to join it.
+
+    No member count, no rules, no members, no posts: a valid invite proves someone
+    invited you, it does not make the group readable.
+    """
+    role = role_of(db, group, viewer)
+    pending = False
+    if viewer is not None and role is None:
+        pending = (
+            db.scalar(
+                select(GroupJoinRequest.id).where(
+                    GroupJoinRequest.group_id == group.id,
+                    GroupJoinRequest.user_id == viewer.id,
+                    GroupJoinRequest.status == GroupJoinStatus.PENDING,
+                )
+            )
+            is not None
+        )
+    return {
+        "name": group.name,
+        "description": group.description,
+        "privacy": group.privacy,
+        "requires_approval": True,
+        "is_member": role is not None,
+        "request_pending": pending,
+    }
+
+
+def join_via_invite(db: Session, group: Group, invite: GroupInvite, user: User, message: str | None) -> tuple[str, GroupJoinRequest | None]:
+    return join(db, group, user, message)
 
 
 def join_target(db: Session, group_id: uuid.UUID) -> Group:
