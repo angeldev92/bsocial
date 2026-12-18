@@ -210,6 +210,13 @@ describe('messages page', () => {
     expect(screen.getByRole('button', { name: /^send$/i })).toBeDisabled();
   });
 
+  it('says the inbox is empty once, not twice', async () => {
+    listMock.mockResolvedValue({ items: [], total: 0, limit: 30, offset: 0, has_more: false });
+    wrap();
+    expect(await screen.findAllByText(/no conversations yet/i)).toHaveLength(1);
+    expect(screen.queryByText(/choose a conversation/i)).not.toBeInTheDocument();
+  });
+
   it('sends the draft over the API', async () => {
     wrap();
     await screen.findByText('first message');

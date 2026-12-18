@@ -40,6 +40,12 @@ for (const width of [320, 390]) {
     await pageCtx.waitForTimeout(1200);
     await pageCtx.screenshot({ path: `${S}/73-phone-320-fits.png` });
   }
+  if (width === 320) {
+    await pageCtx.goto(`${APP}/messages`, { waitUntil: 'domcontentloaded' });
+    await pageCtx.waitForTimeout(1200);
+    const empties = await pageCtx.getByText(/no conversations yet/i).count();
+    console.log(width, '/messages empty-state copies:', empties, empties <= 1 ? 'OK' : 'DUPLICATED');
+  }
   if (width === 390) {
     await pageCtx.goto(`${APP}/messages`, { waitUntil: 'domcontentloaded' });
     await pageCtx.waitForTimeout(1200);

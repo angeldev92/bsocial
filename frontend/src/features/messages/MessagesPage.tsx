@@ -55,6 +55,7 @@ export function MessagesPage() {
     enabled: Boolean(active) && listed === null,
   });
   const conversation = listed ?? fetched.data ?? null;
+  const hasThreads = known.length > 0;
   const isRequest = conversation?.request_status === 'requested';
   const requestIsMine = Boolean(isRequest && conversation?.requested_by === user?.id);
 
@@ -154,10 +155,12 @@ export function MessagesPage() {
           <h1 className="text-xl font-bold">{t('messages.title')}</h1>
           <p className="mt-1 text-sm text-muted">{t('messages.subtitle')}</p>
         </div>
-        <Button size="sm" onClick={() => setPicking(true)}>
-          <Plus className="h-4 w-4" />
-          {t('messages.newMessage')}
-        </Button>
+        {hasThreads ? (
+          <Button size="sm" onClick={() => setPicking(true)}>
+            <Plus className="h-4 w-4" />
+            {t('messages.newMessage')}
+          </Button>
+        ) : null}
       </header>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
@@ -289,10 +292,12 @@ export function MessagesPage() {
           )}
         </section>
 
+        {!conversation && !hasThreads ? null : (
         <section className="card flex min-h-[420px] flex-col">
           {!conversation ? (
+            // With threads to choose from, the empty pane says what to do next.
             <div className="flex flex-1 items-center justify-center p-6">
-              <EmptyState title={t('messages.empty')} />
+              <EmptyState title={t('messages.pick')} />
             </div>
           ) : (
             <>
@@ -403,6 +408,7 @@ export function MessagesPage() {
             </>
           )}
         </section>
+        )}
       </div>
     </div>
   );
