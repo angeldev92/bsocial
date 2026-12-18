@@ -76,3 +76,66 @@ jobs:
       - name: Bundle budget
         working-directory: frontend
         run: npm run check:bundle
+
+  docker:
+    name: Docker images and Compose stack
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: ci-compose-secret-key-that-is-long-enough-for-hs256
+      ENVIRONMENT: development
+      WEB_PORT: "8080"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both images
+        run: docker compose build
+      - name: Boot the stack
+        run: docker compose up -d
+      - name: Wait for the API to report ready
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/api/v1/health/ready; then
+              echo "ready after ${attempt} attempts"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "the API never became ready"
+          exit 1
+      - name: The web container serves the built client
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsSI http://localhost:8080/assets/ >/dev/null
+      - name: Migrations ran against the container database
+        run: |
+          docker compose exec -T api alembic current
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install the browser
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests against the running stack
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://localhost:8080
+          CI: "true"
+        run: npx playwright test
+      - name: Upload the trace of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+          retention-days: 7
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
