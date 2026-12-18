@@ -3,6 +3,22 @@
 This is the local, single-machine setup. It is meant for one person (or a small
 trusted group on the same network), not for the public internet.
 
+## Start it with one command
+
+After pulling the repository:
+
+```bash
+./run-first.sh
+```
+
+It asks for the address and port, checks whether that port is already taken (and moves
+to a free one if it is), writes `.env` with a matching `PUBLIC_BASE_URL` and
+`CORS_ORIGINS`, generates a `SECRET_KEY` locally, and starts the stack. It backs up an
+existing `.env` first and keeps the settings you already have unless you pass `--force`.
+`./run-first.sh --check` shows what it would do and changes nothing.
+
+The rest of this page is the same setup by hand.
+
 ## Start it
 
 ```bash
