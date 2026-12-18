@@ -18,13 +18,13 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.models import Comment, Content, Follow, MediaFile, PostMedia, Reel, User
-from app.models.enums import AudienceVisibility, ContentType, FollowStatus, MediaKind, ReactionKind
+from app.models.enums import AudienceVisibility, ContentType, FollowStatus, MediaKind
 from app.schemas.reels import MAX_CAPTION, ReelOut
 from app.schemas.user import MediaOut
 from app.services import audit, permissions
 from app.services import media as media_service
 from app.services import profiles as profile_service
-from app.services.content import MAX_PAGE, decode_cursor, encode_cursor, _counts, _my_reactions
+from app.services.content import MAX_PAGE, _counts, _my_reactions, decode_cursor, encode_cursor
 
 REEL_STREAM = "reels"
 ALLOWED_REEL_MIME = {"video/mp4", "video/webm"}

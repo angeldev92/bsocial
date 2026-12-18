@@ -12,8 +12,8 @@ from app.api.v1.endpoints import (
     media,
     messaging,
     notifications,
-    reels,
     realtime,
+    reels,
     stories,
     users,
 )

@@ -8,7 +8,6 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUser, DbSession, OptionalUser
-from app.models.enums import ReactionKind
 from app.schemas.common import Message
 from app.schemas.content import CommentCreate, CommentOut, CommentPage, ReactionRequest, ReactionSummary
 from app.schemas.reels import ReelCreate, ReelOut, ReelPage, ShareOut
