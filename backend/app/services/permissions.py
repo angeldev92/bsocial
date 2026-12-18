@@ -102,6 +102,11 @@ def can_view_content(db: Session, content: Content, viewer: User | None) -> bool
     if viewer is not None and profile_service.is_blocked_between(db, viewer.id, author.id):
         return False
 
+    # Group content is gated by the group first: a private group's post is not public
+    # because its author's profile is.
+    if not _can_view_container_content(db, content, viewer):
+        return False
+
     # The author's profile gates their content: a private account's posts are not
     # public just because the post itself was marked public.
     profile_visible = profile_service.can_view_profile(db, author, viewer)
@@ -111,6 +116,22 @@ def can_view_content(db: Session, content: Content, viewer: User | None) -> bool
     if content.visibility == AudienceVisibility.FOLLOWERS:
         return viewer is not None and _is_accepted_follower(db, viewer.id, author.id)
     return profile_visible
+
+
+def _can_view_container_content(db: Session, content: Content, viewer: User | None) -> bool:
+    """A private group's content is readable by its members only."""
+    from app.models import Group
+    from app.models.enums import GroupPrivacy
+
+    container = db.get(ContentContainer, content.container_id)
+    if container is None or container.kind != ContainerKind.GROUP:
+        return True
+    group = db.scalar(select(Group).where(Group.container_id == container.id))
+    if group is None or group.deleted_at is not None:
+        return False  # a container whose group is gone has no audience
+    if group.privacy == GroupPrivacy.PUBLIC:
+        return True
+    return viewer is not None and container_role(db, container, viewer) is not None
 
 
 def can(

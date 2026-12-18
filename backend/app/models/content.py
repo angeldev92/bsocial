@@ -23,6 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -45,7 +46,16 @@ class ContentContainer(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("kind", "owner_id", name="uq_content_containers_kind_owner"),
+        # A person has exactly one personal container. Groups and pages are containers
+        # too, and one person may own many of them, so the uniqueness is partial: it
+        # applies to the personal kind only. Postgres-only by design (the project runs
+        # on PostgreSQL everywhere); other dialects would read this as a plain index.
+        Index(
+            "uq_content_containers_user_owner",
+            "owner_id",
+            unique=True,
+            postgresql_where=text("kind = 'user'"),
+        ),
         Index("ix_content_containers_owner", "owner_id"),
     )
 

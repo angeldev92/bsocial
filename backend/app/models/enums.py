@@ -90,6 +90,17 @@ class MediaVisibility(StrEnum):
     PRIVATE = "private"
 
 
+class GroupPrivacy(StrEnum):
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
+class GroupJoinStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    DECLINED = "declined"
+
+
 class ContainerKind(StrEnum):
     USER = "user"
     GROUP = "group"

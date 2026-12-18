@@ -13,6 +13,7 @@ from app.models.content import (
     Reaction,
     SavedPost,
 )
+from app.models.groups import Group, GroupJoinRequest
 from app.models.media import MediaFile
 from app.models.messaging import Conversation, ConversationParticipant, Message
 from app.models.notifications import Notification, NotificationPreference
@@ -38,6 +39,8 @@ __all__ = [
     "EmailOutbox",
     "EmailToken",
     "Follow",
+    "Group",
+    "GroupJoinRequest",
     "Friendship",
     "LoginEvent",
     "MediaFile",

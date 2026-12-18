@@ -18,6 +18,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError, Valida
 from app.models import (
     Comment,
     Content,
+    ContentContainer,
     Follow,
     HiddenPost,
     MediaFile,
@@ -27,7 +28,15 @@ from app.models import (
     SavedPost,
     User,
 )
-from app.models.enums import AudienceVisibility, ContentType, FollowStatus, MediaKind, ReactionKind, UserRole
+from app.models.enums import (
+    AudienceVisibility,
+    ContainerKind,
+    ContentType,
+    FollowStatus,
+    MediaKind,
+    ReactionKind,
+    UserRole,
+)
 from app.schemas.content import CommentOut, PostCreate, PostOut, PostUpdate
 from app.schemas.user import MediaOut
 from app.services import audit, permissions
@@ -443,10 +452,17 @@ def serialize_comments(db: Session, viewer: User | None, comments: list[Comment]
 
 
 def posts_by_author(db: Session, author: User, viewer: User | None, *, limit: int = 20) -> list[Post]:
+    # A person's timeline is their personal container only: a group post is the
+    # group's content and must not appear on the author's profile.
     stmt = (
         select(Post)
         .join(Content, Post.content_id == Content.id)
-        .where(Content.author_id == author.id, Content.deleted_at.is_(None))
+        .join(ContentContainer, ContentContainer.id == Content.container_id)
+        .where(
+            Content.author_id == author.id,
+            Content.deleted_at.is_(None),
+            ContentContainer.kind == ContainerKind.USER,
+        )
         .order_by(Content.created_at.desc())
         .limit(limit * 4)
     )
