@@ -41,8 +41,25 @@ cp .env.example .env          # then set SECRET_KEY
 docker compose up --build
 ```
 
-- Web: http://localhost:8080
-- API docs: http://localhost:8000/api/docs (disabled in production)
+- Web app: **http://localhost:8080**
+- API (through the web container's `/api` proxy): **http://localhost:8080/api/v1/health**
+- Interactive API docs: **http://localhost:8080/api/docs** (development only; disabled in production)
+
+Only the web container publishes a port. The API container is reachable on the Compose
+network as `api:8000` and nginx forwards `/api/` to it, which keeps a single origin for
+the browser (the refresh cookie stays `SameSite=Lax` and there is no CORS to configure).
+Direct access to `:8000` belongs to local development, not to Compose.
+
+If you need the API port exposed for debugging, add it in a local override file instead
+of editing the tracked compose file:
+
+```yaml
+# docker-compose.override.yml (not committed)
+services:
+  api:
+    ports:
+      - "8000:8000"
+```
 
 Create the first administrator:
 
@@ -75,12 +92,42 @@ Emails (verification, password reset) are written to the log and to the `email_o
 ## Tests
 
 ```bash
-cd backend && pytest -q          # 64 tests against a real PostgreSQL database
+cd backend && pytest -q          # 77 tests against a real PostgreSQL database
 cd frontend && npm test          # Vitest + React Testing Library
 cd frontend && npm run e2e       # Playwright end-to-end (needs the stack running)
 ```
 
 The backend suite starts its own PostgreSQL instance (via `pgserver`) and applies the Alembic migrations, so it exercises the same schema production uses.
+
+## Running on Windows
+
+Docker Compose is the official path on Windows.
+
+- Install **Docker Desktop** and enable the **WSL 2** backend (Settings → General → "Use the WSL 2 based engine").
+- Run the commands from a **WSL 2 shell** (Ubuntu) inside the repository, e.g.
+  `cd /mnt/c/Users/<you>/bsocial && docker compose up --build`.
+- Keep the repository inside the Linux filesystem (`~/bsocial`) for reasonable file-watching performance.
+
+**Native PowerShell / CMD without WSL 2 is not supported.** The setup relies on Unix paths
+(`/app/var/media`), bind mounts and shell entrypoints; running it through native Windows
+Docker without the WSL 2 backend leads to permission and path failures that we do not test
+or fix.
+
+If you develop without Docker on Windows, use WSL 2 and follow the "Local development"
+section inside it — the backend tests start their own PostgreSQL, so no Windows-native
+PostgreSQL install is needed.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `SECRET_KEY` error on `docker compose up` | Compose refuses to start without a secret | `cp .env.example .env`, set `SECRET_KEY` to a long random string |
+| `502` from `http://localhost:8080/api/...` | API container not healthy yet, or migrations failed | `docker compose logs api` — the entrypoint runs `alembic upgrade head` first |
+| Login works but the session drops on refresh | Refresh cookie rejected | Serve over `http://localhost` in development; in production set `REFRESH_COOKIE_SECURE=true` and use HTTPS |
+| `permission denied` on the media volume (Windows) | Bind mount from a Windows path | Use the Compose named volume, or move the repo into the WSL 2 filesystem |
+| Emails never arrive | Development email backend | They are logged and stored in `email_outbox`; read them at `/api/v1/dev/outbox` |
+| `port is already allocated` | 8080 in use | Set `WEB_PORT=8081` in `.env` |
+| `pytest` cannot connect to PostgreSQL | No local server | Run `python scripts/devdb.py` from `backend/` first (starts a bundled PostgreSQL), or point `DATABASE_URL` at your own |
 
 ## Project layout
 

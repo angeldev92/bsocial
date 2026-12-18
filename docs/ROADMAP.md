@@ -6,7 +6,7 @@ Six phases, each ending with a working, tested slice — never a plan-only miles
 
 Repository, architecture, schema, authentication, profiles, design system.
 
-Delivered: registration, login/logout, email verification, password reset, JWT + rotating refresh tokens with replay detection, session and device management, login history, lockout, optional TOTP two-factor with backup codes, profile CRUD with avatar/cover processing, public/private profiles, follow graph with requests, blocking, people directory, account deactivation/deletion, data export, admin user management with audit log, four themes, Arabic/English with RTL, Docker Compose, CI, and 64 backend + 10 frontend tests.
+Delivered: registration, login/logout, email verification, password reset, JWT + rotating refresh tokens with replay detection, session and device management, login history, lockout, optional TOTP two-factor with backup codes, profile CRUD with avatar/cover processing, public/private profiles, follow graph with requests, blocking, people directory, account deactivation/deletion, data export, admin user management with audit log, four themes, Arabic/English with RTL, Docker Compose, CI, and 77 backend + 10 frontend tests.
 
 ## Phase 2 — Content
 

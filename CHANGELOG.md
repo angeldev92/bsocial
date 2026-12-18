@@ -14,4 +14,4 @@ All notable changes to Bsocial are documented here. The format follows [Keep a C
 - Administration: platform statistics, account search and filtering, suspend/ban/reinstate, audit log, role-based access control.
 - Interface: four themes (Bsocial Dark, Bsocial Light, Midnight, Ember), Arabic and English with RTL/LTR, responsive layouts for desktop and mobile, skeleton loaders, toasts, modals, accessible forms.
 - Documentation: README, architecture, database, roadmap, risks, coding standards, decisions, API reference, security policy, contributing guide.
-- Tests: 64 backend tests against real PostgreSQL, 10 frontend tests with Vitest and React Testing Library.
+- Tests: 77 backend tests against real PostgreSQL, 10 frontend tests with Vitest and React Testing Library.

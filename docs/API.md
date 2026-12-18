@@ -10,6 +10,11 @@ Authenticated requests send `Authorization: Bearer <access token>`. The refresh 
 
 Interactive OpenAPI docs: `/api/docs` (development and staging only).
 
+With Docker Compose only the web container publishes a port, so the API is reached
+through it: `http://localhost:8080/api/v1/...` and `http://localhost:8080/api/docs`.
+The API container listens on `api:8000` inside the Compose network. Running the API
+directly with `uvicorn` (local development) serves it on `http://localhost:8000`.
+
 ## System
 
 | Method | Path | Auth | Description |
