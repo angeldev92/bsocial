@@ -15,6 +15,7 @@ import { MessagesPage } from '@/features/messages/MessagesPage';
 import { ReelsPage } from '@/features/reels/ReelsPage';
 import { SearchPage } from '@/features/search/SearchPage';
 import { GroupDetailPage, GroupsPage } from '@/features/groups/GroupsPage';
+import { JoinGroupPage } from '@/features/groups/JoinGroupPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage';
@@ -79,6 +80,16 @@ export function App() {
           <ProtectedRoute>
             <AppShell>
               <GroupsPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/join/:token"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <JoinGroupPage />
             </AppShell>
           </ProtectedRoute>
         }

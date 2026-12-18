@@ -115,6 +115,21 @@ export interface GroupMemberPage {
   total: number;
 }
 
+export interface GroupInvite {
+  id: string;
+  token: string;
+  expires_at: string;
+}
+
+export interface InviteCard {
+  name: string;
+  description: string | null;
+  privacy: GroupPrivacy;
+  requires_approval: boolean;
+  is_member: boolean;
+  request_pending: boolean;
+}
+
 export interface GroupJoinRequest {
   id: string;
   status: 'pending' | 'approved' | 'declined';

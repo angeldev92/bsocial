@@ -10,7 +10,9 @@ import type {
   FeedPage,
   FollowRequest,
   Group,
+  GroupInvite,
   GroupJoinRequest,
+  InviteCard,
   GroupMemberPage,
   GroupPage,
   FriendRequest,
@@ -339,6 +341,15 @@ export const api = {
       rawRequest<{ message: string }>(`/groups/${id}/members/${userId}`, { method: 'PATCH', body: { role } }),
     kick: (id: string, userId: string) =>
       rawRequest<{ message: string }>(`/groups/${id}/members/${userId}`, { method: 'DELETE' }),
+    createInvite: (id: string) => rawRequest<GroupInvite>(`/groups/${id}/invites`, { method: 'POST', body: {} }),
+    revokeInvite: (id: string, inviteId: string) =>
+      rawRequest<{ message: string }>(`/groups/${id}/invites/${inviteId}`, { method: 'DELETE' }),
+    readInvite: (token: string) => rawRequest<InviteCard>(`/groups/invite/${token}`),
+    joinViaInvite: (token: string, message?: string | null) =>
+      rawRequest<{ status: string; group: Group; request_id: string | null }>(`/groups/invite/${token}/join`, {
+        method: 'POST',
+        body: { message: message ?? null },
+      }),
     posts: (id: string) => rawRequest<FeedPage>(`/groups/${id}/posts`),
     createPost: (id: string, input: { body: string; media_ids?: string[] }) =>
       rawRequest<FeedPage>(`/groups/${id}/posts`, { method: 'POST', body: input }),

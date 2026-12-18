@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { Check, Globe, Lock, LogOut, Plus, Settings2, Users, X } from 'lucide-react';
+import { Check, Copy, Globe, Link2, Lock, LogOut, Plus, Settings2, Users, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type { Group, GroupPrivacy, GroupRole } from '@/lib/types';
 import { Avatar } from '@/components/ui/Avatar';
@@ -471,6 +471,8 @@ function ManageGroupModal({
             <option value="private">{t('groups.privateOption')}</option>
           </select>
         </label>
+        <InviteSection group={group} />
+
         <div className="flex justify-between gap-2">
           <Button
             variant="danger"
@@ -496,3 +498,67 @@ function ManageGroupModal({
 }
 
 export type { GroupRole };
+
+
+/**
+ * A private group has no public page, so an invite link is the only way someone outside
+ * can find it and ask to join. The token is shown once, right after it is created.
+ */
+function InviteSection({ group }: { group: Group }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [created, setCreated] = useState<{ id: string; url: string } | null>(null);
+
+  const create = useMutation({
+    mutationFn: () => api.groups.createInvite(group.id),
+    onSuccess: (invite) => {
+      setCreated({ id: invite.id, url: `${window.location.origin}/join/${invite.token}` });
+    },
+    onError: (error) => toast.push(error instanceof ApiError ? error.message : t('groups.error'), 'error'),
+  });
+
+  const revoke = useMutation({
+    mutationFn: (inviteId: string) => api.groups.revokeInvite(group.id, inviteId),
+    onSuccess: () => {
+      setCreated(null);
+      toast.push(t('invite.revoked'), 'success');
+    },
+    onError: (error) => toast.push(error instanceof ApiError ? error.message : t('groups.error'), 'error'),
+  });
+
+  return (
+    <div className="rounded-xl border p-3">
+      <p className="text-sm font-semibold">{t('invite.title')}</p>
+      <p className="mt-1 text-xs text-muted">{t('invite.hint')}</p>
+      {created ? (
+        <div className="mt-2 space-y-2">
+          <input readOnly value={created.url} className="input text-xs" onFocus={(event) => event.currentTarget.select()} />
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(created.url);
+                  toast.push(t('common.copied'), 'success');
+                } catch {
+                  toast.push(created.url, 'success');
+                }
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" />
+              {t('common.copy')}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => revoke.mutate(created.id)} loading={revoke.isPending}>
+              {t('invite.revoke')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="sm" variant="secondary" className="mt-2" onClick={() => create.mutate()} loading={create.isPending}>
+          <Link2 className="h-3.5 w-3.5" />
+          {t('invite.create')}
+        </Button>
+      )}
+    </div>
+  );
+}
