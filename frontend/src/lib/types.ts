@@ -278,3 +278,37 @@ export interface StoryViewer {
   user: UserCard;
   viewed_at: string;
 }
+
+export interface MessageOut {
+  id: string;
+  conversation_id: string;
+  sender: UserCard;
+  body: string;
+  media: Media | null;
+  created_at: string;
+  is_mine: boolean;
+}
+
+export interface ConversationOut {
+  id: string;
+  kind: 'direct' | 'group';
+  title: string | null;
+  participants: UserCard[];
+  last_message: MessageOut | null;
+  unread: number;
+  last_message_at: string | null;
+  created_at: string;
+}
+
+export interface ConversationPage {
+  items: ConversationOut[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface MessagePage {
+  items: MessageOut[];
+  has_more: boolean;
+}

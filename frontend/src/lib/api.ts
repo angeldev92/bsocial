@@ -5,6 +5,8 @@ import type {
   AuthResponse,
   Comment,
   CommentPage,
+  ConversationOut,
+  ConversationPage,
   FeedPage,
   FollowRequest,
   FriendRequest,
@@ -13,6 +15,8 @@ import type {
   AppNotification,
   Me,
   Media,
+  MessageOut,
+  MessagePage,
   NotificationPage,
   NotificationPreference,
   NotificationType,
@@ -289,6 +293,27 @@ export const api = {
     accept: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/accept`, { method: 'POST' }),
     decline: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/decline`, { method: 'POST' }),
     remove: (username: string) => rawRequest<{ message: string }>(`/friends/${username}`, { method: 'DELETE' }),
+  },
+  conversations: {
+    list: (limit = 20, offset = 0) =>
+      rawRequest<ConversationPage>(`/conversations?limit=${limit}&offset=${offset}`),
+    get: (id: string) => rawRequest<ConversationOut>(`/conversations/${id}`),
+    start: (username: string) =>
+      rawRequest<ConversationOut>('/conversations', { method: 'POST', body: { username } }),
+    messages: (id: string, params: { limit?: number; before?: string } = {}) => {
+      const search = new URLSearchParams();
+      if (params.limit) search.set('limit', String(params.limit));
+      if (params.before) search.set('before', params.before);
+      return rawRequest<MessagePage>(`/conversations/${id}/messages?${search.toString()}`);
+    },
+    send: (id: string, body: string, mediaId?: string | null) =>
+      rawRequest<MessageOut>(`/conversations/${id}/messages`, {
+        method: 'POST',
+        body: { body, media_id: mediaId ?? null },
+      }),
+    markRead: (id: string) => rawRequest<{ message: string }>(`/conversations/${id}/read`, { method: 'POST' }),
+    removeMessage: (id: string, messageId: string) =>
+      rawRequest<{ message: string }>(`/conversations/${id}/messages/${messageId}`, { method: 'DELETE' }),
   },
   stories: {
     tray: () => rawRequest<{ items: StoryTrayItem[] }>('/stories'),
