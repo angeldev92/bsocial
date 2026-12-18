@@ -32,6 +32,9 @@ export class ApiError extends Error {
 
 let accessToken: string | null = null;
 let refreshHandler: (() => Promise<string | null>) | null = null;
+// Refresh tokens rotate and are single-use: two concurrent refreshes would make the
+// second one look like a replayed token and revoke the session. Deduplicate them.
+let refreshInFlight: Promise<{ access_token: string; expires_in: number }> | null = null;
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
@@ -51,6 +54,7 @@ interface RequestOptions {
   auth?: boolean;
   formData?: FormData;
   retry?: boolean;
+  headers?: Record<string, string>;
 }
 
 async function parseError(response: Response): Promise<ApiError> {
@@ -72,7 +76,7 @@ async function parseError(response: Response): Promise<ApiError> {
 
 async function rawRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, auth = true, formData } = options;
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { accept: 'application/json', ...(options.headers ?? {}) };
   if (auth && accessToken) headers.authorization = `Bearer ${accessToken}`;
   let payload: BodyInit | undefined;
   if (formData) {
@@ -111,13 +115,22 @@ export const api = {
       rawRequest<AuthResponse>('/auth/register', { method: 'POST', body: input, auth: false }),
     login: (input: { email: string; password: string; totp_code?: string }) =>
       rawRequest<AuthResponse>('/auth/login', { method: 'POST', body: input, auth: false }),
-    refresh: () =>
-      rawRequest<{ access_token: string; expires_in: number }>('/auth/refresh', {
-        method: 'POST',
-        body: {},
-        auth: false,
-        retry: false,
-      }),
+    refresh: () => {
+      if (!refreshInFlight) {
+        refreshInFlight = rawRequest<{ access_token: string; expires_in: number }>('/auth/refresh', {
+          method: 'POST',
+          body: {},
+          auth: false,
+          retry: false,
+          // The refresh token travels in an httpOnly cookie; the server requires this
+          // header so a cross-site form post cannot rotate a session.
+          headers: { 'x-csrf': '1' },
+        }).finally(() => {
+          refreshInFlight = null;
+        });
+      }
+      return refreshInFlight;
+    },
     logout: () => rawRequest<{ message: string }>('/auth/logout', { method: 'POST' }),
     logoutAll: () => rawRequest<{ message: string }>('/auth/logout-all', { method: 'POST' }),
     sessions: () => rawRequest<Session[]>('/auth/sessions'),

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, setAccessToken, setRefreshHandler } from '@/lib/api';
 import type { Me } from '@/lib/types';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -21,6 +21,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null>(null);
   const [status, setStatus] = useState<Status>('loading');
+  const bootstrapped = useRef(false);
   const { setTheme } = useTheme();
   const { setLang } = useI18n();
 
@@ -59,6 +60,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applyPreferences]);
 
   useEffect(() => {
+    // React StrictMode mounts effects twice in development; bootstrapping twice would
+    // fire two refreshes and invalidate the session.
+    if (bootstrapped.current) return;
+    bootstrapped.current = true;
     void bootstrap();
     return () => setRefreshHandler(null);
   }, [bootstrap]);
