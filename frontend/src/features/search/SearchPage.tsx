@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { PostCard } from '@/features/feed/PostCard';
 import { useI18n } from '@/i18n';
+import { sectionBadge } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
 const SECTIONS: SearchSection[] = ['all', 'people', 'posts', 'groups', 'reels'];
@@ -87,8 +88,8 @@ export function SearchPage() {
             )}
           >
             {t(`search.section.${value}` as const)}
-            {data && value !== 'all' ? (
-              <span className="ms-1 text-xs text-muted">{data.totals[value as keyof typeof data.totals]}</span>
+            {data && sectionBadge(data.totals, value, section) !== null ? (
+              <span className="ms-1 text-xs text-muted">{sectionBadge(data.totals, value, section)}</span>
             ) : null}
           </button>
         ))}
