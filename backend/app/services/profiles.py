@@ -1,0 +1,428 @@
+"""Profile reads/writes, the follow graph and account lifecycle."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError
+from app.core.security import verify_password
+from app.models import Block, Follow, MediaFile, User
+from app.models.enums import AudienceVisibility, FollowStatus, ProfileVisibility, UserStatus
+from app.schemas.user import MeOut, MediaOut, ProfileOut, PublicUser, UserCard
+from app.services import audit, media as media_service
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _media_out(media: MediaFile | None) -> MediaOut | None:
+    if media is None or media.deleted_at is not None:
+        return None
+    return MediaOut(
+        id=media.id,
+        kind=media.kind.value,
+        width=media.width,
+        height=media.height,
+        url=media_service.media_url(media) or "",
+        thumbnail_url=f"/api/v1/media/{media.id}?variant=thumb",
+    )
+
+
+def build_profile_out(db: Session, user: User) -> ProfileOut:
+    profile = user.profile
+    avatar = db.get(MediaFile, profile.avatar_media_id) if profile.avatar_media_id else None
+    cover = db.get(MediaFile, profile.cover_media_id) if profile.cover_media_id else None
+    return ProfileOut(
+        display_name=profile.display_name,
+        bio=profile.bio,
+        location=profile.location,
+        website=profile.website,
+        gender=profile.gender,
+        birthday=profile.birthday,
+        birthday_visibility=profile.birthday_visibility,
+        visibility=profile.visibility,
+        verification_status=profile.verification_status,
+        avatar=_media_out(avatar),
+        cover=_media_out(cover),
+    )
+
+
+def me_out(db: Session, user: User) -> MeOut:
+    profile = build_profile_out(db, user)
+    return MeOut(
+        id=user.id,
+        email=user.email,
+        username=user.username,
+        role=user.role,
+        status=user.status,
+        email_verified=user.email_verified,
+        two_factor_enabled=user.two_factor_enabled,
+        display_name=user.profile.display_name,
+        avatar_url=(profile.avatar.url if profile.avatar else None),
+        created_at=user.created_at,
+        settings=user.settings,
+        profile=profile,
+    )
+
+
+def _follow_row(db: Session, follower_id: uuid.UUID, following_id: uuid.UUID) -> Follow | None:
+    return db.scalar(select(Follow).where(Follow.follower_id == follower_id, Follow.following_id == following_id))
+
+
+def is_blocked_between(db: Session, a: uuid.UUID, b: uuid.UUID) -> bool:
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(Block)
+            .where(
+                or_(
+                    and_(Block.blocker_id == a, Block.blocked_id == b),
+                    and_(Block.blocker_id == b, Block.blocked_id == a),
+                )
+            )
+        )
+        or 0
+    ) > 0
+
+
+def followers_count(db: Session, user_id: uuid.UUID) -> int:
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(Follow)
+            .where(Follow.following_id == user_id, Follow.status == FollowStatus.ACCEPTED)
+        )
+        or 0
+    )
+
+
+def following_count(db: Session, user_id: uuid.UUID) -> int:
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(Follow)
+            .where(Follow.follower_id == user_id, Follow.status == FollowStatus.ACCEPTED)
+        )
+        or 0
+    )
+
+
+def card_for(db: Session, user: User, viewer: User | None) -> UserCard:
+    avatar = db.get(MediaFile, user.profile.avatar_media_id) if user.profile.avatar_media_id else None
+    following = False
+    follows_you = False
+    if viewer is not None and viewer.id != user.id:
+        following = _follow_row(db, viewer.id, user.id) is not None
+        follows_you = _follow_row(db, user.id, viewer.id) is not None
+    return UserCard(
+        id=user.id,
+        username=user.username,
+        display_name=user.profile.display_name,
+        avatar_url=media_service.media_url(avatar),
+        is_following=following,
+        follows_you=follows_you,
+        is_private=user.profile.visibility == ProfileVisibility.PRIVATE,
+    )
+
+
+def public_user(db: Session, target: User, viewer: User | None) -> PublicUser:
+    card = card_for(db, target, viewer)
+    follow = _follow_row(db, viewer.id, target.id) if viewer and viewer.id != target.id else None
+    blocked = is_blocked_between(db, viewer.id, target.id) if viewer else False
+    is_self = viewer is not None and viewer.id == target.id
+    accepted_follower = follow is not None and follow.status == FollowStatus.ACCEPTED
+    can_see_details = is_self or target.profile.visibility == ProfileVisibility.PUBLIC or accepted_follower
+    if blocked and not is_self:
+        can_see_details = False
+
+    profile = None
+    bio = location = website = birthday = None
+    if can_see_details:
+        profile = build_profile_out(db, target)
+        bio = target.profile.bio
+        location = target.profile.location
+        website = target.profile.website
+        if (
+            is_self
+            or target.profile.birthday_visibility == AudienceVisibility.PUBLIC
+            or (target.profile.birthday_visibility == AudienceVisibility.FOLLOWERS and accepted_follower)
+        ):
+            birthday = target.profile.birthday
+
+    return PublicUser(
+        id=target.id,
+        username=target.username,
+        display_name=target.profile.display_name,
+        avatar_url=card.avatar_url,
+        is_following=card.is_following,
+        follows_you=card.follows_you,
+        is_private=card.is_private,
+        bio=bio,
+        location=location,
+        website=website,
+        birthday=birthday,
+        profile=profile,
+        followers_count=followers_count(db, target.id),
+        following_count=following_count(db, target.id),
+        posts_count=0,
+        restricted=not can_see_details,
+        follow_status=follow.status.value if follow else None,
+        is_blocked=blocked,
+        joined_at=target.created_at,
+    )
+
+
+def update_profile(db: Session, user: User, payload: dict, *, ip: str | None = None,
+                   user_agent: str | None = None) -> User:
+    profile = user.profile
+    changed: dict[str, object] = {}
+    for field, value in payload.items():
+        if field == "website" and value is not None:
+            value = str(value)
+        if getattr(profile, field) != value:
+            setattr(profile, field, value)
+            changed[field] = str(value)
+    if changed:
+        audit.record(db, action="profile.updated", actor_id=user.id, target_type="user", target_id=user.id,
+                     metadata={"fields": sorted(changed)}, ip_address=ip, user_agent=user_agent)
+    db.flush()
+    return user
+
+
+def update_settings(db: Session, user: User, payload: dict) -> User:
+    row = user.settings
+    for field, value in payload.items():
+        if value is None:
+            continue
+        setattr(row, field, value)
+    db.flush()
+    return user
+
+
+def follow(db: Session, follower: User, target: User, *, ip: str | None = None) -> Follow:
+    if follower.id == target.id:
+        raise ValidationError("You cannot follow yourself")
+    if is_blocked_between(db, follower.id, target.id):
+        raise ForbiddenError("You cannot follow this account")
+    if target.status in {UserStatus.BANNED, UserStatus.DELETED}:
+        raise NotFoundError("Account not found")
+    existing = _follow_row(db, follower.id, target.id)
+    if existing is not None:
+        if existing.status == FollowStatus.PENDING:
+            raise ConflictError("Follow request already pending")
+        raise ConflictError("You already follow this account")
+    requires_approval = target.profile.visibility == ProfileVisibility.PRIVATE
+    row = Follow(
+        follower_id=follower.id,
+        following_id=target.id,
+        status=FollowStatus.PENDING if requires_approval else FollowStatus.ACCEPTED,
+        accepted_at=None if requires_approval else utcnow(),
+    )
+    db.add(row)
+    db.flush()
+    audit.record(db, action="social.follow", actor_id=follower.id, target_type="user", target_id=target.id,
+                 metadata={"status": row.status.value}, ip_address=ip)
+    return row
+
+
+def unfollow(db: Session, follower: User, target: User) -> None:
+    row = _follow_row(db, follower.id, target.id)
+    if row is None:
+        raise NotFoundError("You are not following this account")
+    db.delete(row)
+    db.flush()
+    audit.record(db, action="social.unfollow", actor_id=follower.id, target_type="user", target_id=target.id)
+
+
+def pending_requests(db: Session, user: User) -> list[Follow]:
+    return list(
+        db.scalars(
+            select(Follow)
+            .where(Follow.following_id == user.id, Follow.status == FollowStatus.PENDING)
+            .order_by(Follow.created_at.desc())
+        )
+    )
+
+
+def respond_to_request(db: Session, user: User, request_id: uuid.UUID, accept: bool) -> Follow | None:
+    row = db.get(Follow, request_id)
+    if row is None or row.following_id != user.id:
+        raise NotFoundError("Follow request not found")
+    if accept:
+        row.status = FollowStatus.ACCEPTED
+        row.accepted_at = utcnow()
+        audit.record(db, action="social.follow_accepted", actor_id=user.id, target_type="user", target_id=row.follower_id)
+    else:
+        db.delete(row)
+        audit.record(db, action="social.follow_declined", actor_id=user.id, target_type="user", target_id=row.follower_id)
+    db.flush()
+    return row
+
+
+def followers_of(db: Session, user: User, viewer: User | None, limit: int, offset: int) -> tuple[list[UserCard], int]:
+    stmt = (
+        select(User)
+        .join(Follow, Follow.follower_id == User.id)
+        .where(Follow.following_id == user.id, Follow.status == FollowStatus.ACCEPTED)
+        .order_by(Follow.created_at.desc())
+    )
+    users = list(db.scalars(stmt.limit(limit).offset(offset)))
+    return [card_for(db, item, viewer) for item in users], followers_count(db, user.id)
+
+
+def following_of(db: Session, user: User, viewer: User | None, limit: int, offset: int) -> tuple[list[UserCard], int]:
+    stmt = (
+        select(User)
+        .join(Follow, Follow.following_id == User.id)
+        .where(Follow.follower_id == user.id, Follow.status == FollowStatus.ACCEPTED)
+        .order_by(Follow.created_at.desc())
+    )
+    users = list(db.scalars(stmt.limit(limit).offset(offset)))
+    return [card_for(db, item, viewer) for item in users], following_count(db, user.id)
+
+
+def list_directory(db: Session, viewer: User | None, query: str | None, limit: int, offset: int) -> tuple[list[UserCard], int]:
+    from app.models import Profile
+
+    stmt = select(User).join(Profile, Profile.user_id == User.id).where(User.status == UserStatus.ACTIVE)
+    if query:
+        needle = f"%{query.strip().lower()}%"
+        stmt = stmt.where(
+            or_(func.lower(User.username).like(needle), func.lower(Profile.display_name).like(needle))
+        )
+    if viewer is not None:
+        stmt = stmt.where(User.id != viewer.id)
+        stmt = stmt.where(
+            User.id.notin_(select(Block.blocked_id).where(Block.blocker_id == viewer.id)),
+            User.id.notin_(select(Block.blocker_id).where(Block.blocked_id == viewer.id)),
+        )
+    total = int(db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+    users = list(db.scalars(stmt.order_by(User.created_at.desc()).limit(limit).offset(offset)))
+    return [card_for(db, item, viewer) for item in users], total
+
+
+def block(db: Session, blocker: User, target: User) -> None:
+    if blocker.id == target.id:
+        raise ValidationError("You cannot block yourself")
+    existing = db.scalar(select(Block).where(Block.blocker_id == blocker.id, Block.blocked_id == target.id))
+    if existing is None:
+        db.add(Block(blocker_id=blocker.id, blocked_id=target.id))
+    for row in db.scalars(
+        select(Follow).where(
+            or_(
+                and_(Follow.follower_id == blocker.id, Follow.following_id == target.id),
+                and_(Follow.follower_id == target.id, Follow.following_id == blocker.id),
+            )
+        )
+    ):
+        db.delete(row)
+    db.flush()
+    audit.record(db, action="social.block", actor_id=blocker.id, target_type="user", target_id=target.id)
+
+
+def unblock(db: Session, blocker: User, target: User) -> None:
+    existing = db.scalar(select(Block).where(Block.blocker_id == blocker.id, Block.blocked_id == target.id))
+    if existing is None:
+        raise NotFoundError("This account is not blocked")
+    db.delete(existing)
+    db.flush()
+    audit.record(db, action="social.unblock", actor_id=blocker.id, target_type="user", target_id=target.id)
+
+
+def blocked_users(db: Session, user: User) -> list[UserCard]:
+    users = list(
+        db.scalars(
+            select(User)
+            .join(Block, Block.blocked_id == User.id)
+            .where(Block.blocker_id == user.id)
+            .order_by(Block.created_at.desc())
+        )
+    )
+    return [card_for(db, item, user) for item in users]
+
+
+def export_data(db: Session, user: User) -> dict:
+    from app.services import auth as auth_service
+
+    profile = build_profile_out(db, user)
+    followers, _ = followers_of(db, user, user, 1000, 0)
+    following, _ = following_of(db, user, user, 1000, 0)
+    return {
+        "exported_at": utcnow().isoformat(),
+        "account": {
+            "id": str(user.id),
+            "email": user.email,
+            "username": user.username,
+            "role": user.role.value,
+            "status": user.status.value,
+            "created_at": user.created_at.isoformat(),
+            "email_verified": user.email_verified,
+            "two_factor_enabled": user.two_factor_enabled,
+        },
+        "profile": profile.model_dump(mode="json"),
+        "settings": {
+            "language": user.settings.language.value,
+            "theme": user.settings.theme.value,
+            "email_notifications": user.settings.email_notifications,
+            "who_can_follow": user.settings.who_can_follow,
+            "who_can_message": user.settings.who_can_message,
+            "show_activity_status": user.settings.show_activity_status,
+        },
+        "followers": [card.model_dump(mode="json") for card in followers],
+        "following": [card.model_dump(mode="json") for card in following],
+        "sessions": [
+            {
+                "device_name": session.device_name,
+                "ip_address": session.ip_address,
+                "created_at": session.created_at.isoformat(),
+                "last_used_at": session.last_used_at.isoformat() if session.last_used_at else None,
+            }
+            for session in auth_service.list_sessions(db, user)
+        ],
+    }
+
+
+def deactivate_account(db: Session, user: User, password: str) -> None:
+    from app.services import auth as auth_service
+
+    if not verify_password(password, user.password_hash):
+        raise UnauthorizedError("Password is incorrect")
+    user.status = UserStatus.DEACTIVATED
+    auth_service.revoke_all_sessions(db, user, reason="deactivated")
+    audit.record(db, action="account.deactivated", actor_id=user.id, target_type="user", target_id=user.id)
+
+
+def delete_account(db: Session, user: User, password: str, confirm: str) -> None:
+    from app.services import auth as auth_service
+
+    if not verify_password(password, user.password_hash):
+        raise UnauthorizedError("Password is incorrect")
+    if confirm.strip().lower() != user.username:
+        raise ValidationError("Type your username exactly to confirm deletion")
+    auth_service.revoke_all_sessions(db, user, reason="account_deleted")
+    profile = user.profile
+    for media_id in (profile.avatar_media_id, profile.cover_media_id):
+        if media_id:
+            media_service.delete_media(db, db.get(MediaFile, media_id))
+    profile.avatar_media_id = None
+    profile.cover_media_id = None
+    anonymized = f"deleted_{str(user.id)[:8]}"
+    user.username = anonymized
+    user.email = f"{anonymized}@deleted.bsocial.invalid"
+    user.password_hash = "!"
+    user.status = UserStatus.DELETED
+    user.deleted_at = utcnow()
+    user.totp_secret_encrypted = None
+    user.totp_enabled_at = None
+    profile.display_name = "Deleted account"
+    profile.bio = None
+    profile.location = None
+    profile.website = None
+    profile.birthday = None
+    db.flush()
+    audit.record(db, action="account.deleted", actor_id=user.id, target_type="user", target_id=user.id)

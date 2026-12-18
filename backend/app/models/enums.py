@@ -1,0 +1,75 @@
+"""Enumerations shared by models, schemas and services."""
+
+from __future__ import annotations
+
+import enum
+
+
+class StrEnum(str, enum.Enum):
+    def __str__(self) -> str:  # pragma: no cover - convenience
+        return str(self.value)
+
+
+class UserRole(StrEnum):
+    USER = "user"
+    MODERATOR = "moderator"
+    ADMIN = "admin"
+
+
+class UserStatus(StrEnum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    BANNED = "banned"
+    DEACTIVATED = "deactivated"
+    DELETED = "deleted"
+
+
+class ProfileVisibility(StrEnum):
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
+class AudienceVisibility(StrEnum):
+    PUBLIC = "public"
+    FOLLOWERS = "followers"
+    PRIVATE = "private"
+
+
+class VerificationStatus(StrEnum):
+    NONE = "none"
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class FollowStatus(StrEnum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+
+
+class EmailTokenPurpose(StrEnum):
+    VERIFY_EMAIL = "verify_email"
+    RESET_PASSWORD = "reset_password"
+
+
+class MediaKind(StrEnum):
+    AVATAR = "avatar"
+    COVER = "cover"
+    ATTACHMENT = "attachment"
+
+
+class MediaVisibility(StrEnum):
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
+class ThemeName(StrEnum):
+    BSOCIAL_DARK = "bsocial-dark"
+    BSOCIAL_LIGHT = "bsocial-light"
+    MIDNIGHT = "midnight"
+    EMBER = "ember"
+
+
+class Language(StrEnum):
+    EN = "en"
+    AR = "ar"

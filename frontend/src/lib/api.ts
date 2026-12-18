@@ -1,0 +1,217 @@
+import type {
+  AdminStats,
+  AdminUser,
+  AuditLog,
+  AuthResponse,
+  FollowRequest,
+  LoginEvent,
+  Me,
+  Page,
+  PublicUser,
+  Session,
+  Settings,
+  UserCard,
+} from './types';
+
+const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
+const API = `${BASE}/api/v1`;
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  details: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+let accessToken: string | null = null;
+let refreshHandler: (() => Promise<string | null>) | null = null;
+
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+export function setRefreshHandler(handler: (() => Promise<string | null>) | null): void {
+  refreshHandler = handler;
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  body?: unknown;
+  auth?: boolean;
+  formData?: FormData;
+  retry?: boolean;
+}
+
+async function parseError(response: Response): Promise<ApiError> {
+  let code = 'http_error';
+  let message = response.statusText || 'Request failed';
+  let details: unknown;
+  try {
+    const payload = await response.json();
+    if (payload?.error) {
+      code = payload.error.code ?? code;
+      message = payload.error.message ?? message;
+      details = payload.error.details;
+    }
+  } catch {
+    /* non-JSON error body */
+  }
+  return new ApiError(response.status, code, message, details);
+}
+
+async function rawRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, auth = true, formData } = options;
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (auth && accessToken) headers.authorization = `Bearer ${accessToken}`;
+  let payload: BodyInit | undefined;
+  if (formData) {
+    payload = formData;
+  } else if (body !== undefined) {
+    headers['content-type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API}${path}`, { method, headers, body: payload, credentials: 'include' });
+  } catch {
+    throw new ApiError(0, 'network_error', 'Cannot reach the server');
+  }
+
+  if (response.status === 401 && auth && options.retry !== false && refreshHandler) {
+    const token = await refreshHandler();
+    if (token) {
+      return rawRequest<T>(path, { ...options, retry: false });
+    }
+  }
+
+  if (!response.ok) {
+    throw await parseError(response);
+  }
+  if (response.status === 204) return undefined as T;
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) return (await response.text()) as unknown as T;
+  return (await response.json()) as T;
+}
+
+export const api = {
+  auth: {
+    register: (input: { email: string; username: string; display_name: string; password: string }) =>
+      rawRequest<AuthResponse>('/auth/register', { method: 'POST', body: input, auth: false }),
+    login: (input: { email: string; password: string; totp_code?: string }) =>
+      rawRequest<AuthResponse>('/auth/login', { method: 'POST', body: input, auth: false }),
+    refresh: () =>
+      rawRequest<{ access_token: string; expires_in: number }>('/auth/refresh', {
+        method: 'POST',
+        body: {},
+        auth: false,
+        retry: false,
+      }),
+    logout: () => rawRequest<{ message: string }>('/auth/logout', { method: 'POST' }),
+    logoutAll: () => rawRequest<{ message: string }>('/auth/logout-all', { method: 'POST' }),
+    sessions: () => rawRequest<Session[]>('/auth/sessions'),
+    revokeSession: (id: string) => rawRequest<{ message: string }>(`/auth/sessions/${id}`, { method: 'DELETE' }),
+    loginHistory: () => rawRequest<LoginEvent[]>('/auth/login-history'),
+    verifyEmail: (token: string) =>
+      rawRequest<{ message: string }>('/auth/email/verify', { method: 'POST', body: { token }, auth: false }),
+    requestVerification: () => rawRequest<{ message: string }>('/auth/email/verify-request', { method: 'POST' }),
+    forgotPassword: (email: string) =>
+      rawRequest<{ message: string }>('/auth/password/forgot', { method: 'POST', body: { email }, auth: false }),
+    resetPassword: (token: string, new_password: string) =>
+      rawRequest<{ message: string }>('/auth/password/reset', {
+        method: 'POST',
+        body: { token, new_password },
+        auth: false,
+      }),
+    changePassword: (current_password: string, new_password: string) =>
+      rawRequest<{ message: string }>('/auth/password/change', {
+        method: 'POST',
+        body: { current_password, new_password },
+      }),
+    setupTwoFactor: () => rawRequest<{ secret: string; otpauth_url: string }>('/auth/2fa/setup', { method: 'POST' }),
+    enableTwoFactor: (code: string) =>
+      rawRequest<{ codes: string[] }>('/auth/2fa/enable', { method: 'POST', body: { code } }),
+    disableTwoFactor: (password: string, code?: string) =>
+      rawRequest<{ message: string }>('/auth/2fa/disable', { method: 'POST', body: { password, code } }),
+    backupCodes: () => rawRequest<{ codes: string[] }>('/auth/2fa/backup-codes', { method: 'POST' }),
+  },
+  me: {
+    get: () => rawRequest<Me>('/me'),
+    updateProfile: (input: Record<string, unknown>) => rawRequest<Me>('/me/profile', { method: 'PATCH', body: input }),
+    updateSettings: (input: Record<string, unknown>) =>
+      rawRequest<Settings>('/me/settings', { method: 'PATCH', body: input }),
+    uploadAvatar: (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return rawRequest<Me>('/me/avatar', { method: 'POST', formData: form });
+    },
+    deleteAvatar: () => rawRequest<Me>('/me/avatar', { method: 'DELETE' }),
+    uploadCover: (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return rawRequest<Me>('/me/cover', { method: 'POST', formData: form });
+    },
+    deleteCover: () => rawRequest<Me>('/me/cover', { method: 'DELETE' }),
+    followRequests: () => rawRequest<FollowRequest[]>('/me/follow-requests'),
+    acceptRequest: (id: string) =>
+      rawRequest<{ message: string }>(`/me/follow-requests/${id}/accept`, { method: 'POST' }),
+    declineRequest: (id: string) =>
+      rawRequest<{ message: string }>(`/me/follow-requests/${id}/decline`, { method: 'POST' }),
+    blocks: () => rawRequest<UserCard[]>('/me/blocks'),
+    deactivate: (password: string) =>
+      rawRequest<{ message: string }>('/me/deactivate', { method: 'POST', body: { password } }),
+    deleteAccount: (password: string, confirm: string) =>
+      rawRequest<{ message: string }>('/me', { method: 'DELETE', body: { password, confirm } }),
+    exportUrl: () => `${API}/me/export`,
+    exportData: () => rawRequest<Record<string, unknown>>('/me/export'),
+  },
+  users: {
+    list: (params: { q?: string; limit?: number; offset?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.q) search.set('q', params.q);
+      if (params.limit) search.set('limit', String(params.limit));
+      if (params.offset) search.set('offset', String(params.offset));
+      const query = search.toString();
+      return rawRequest<Page<UserCard>>(`/users${query ? `?${query}` : ''}`);
+    },
+    get: (username: string) => rawRequest<PublicUser>(`/users/${username}`),
+    followers: (username: string, limit = 20, offset = 0) =>
+      rawRequest<Page<UserCard>>(`/users/${username}/followers?limit=${limit}&offset=${offset}`),
+    following: (username: string, limit = 20, offset = 0) =>
+      rawRequest<Page<UserCard>>(`/users/${username}/following?limit=${limit}&offset=${offset}`),
+    follow: (username: string) => rawRequest<{ message: string }>(`/users/${username}/follow`, { method: 'POST' }),
+    unfollow: (username: string) => rawRequest<{ message: string }>(`/users/${username}/follow`, { method: 'DELETE' }),
+    block: (username: string) => rawRequest<{ message: string }>(`/users/${username}/block`, { method: 'POST' }),
+    unblock: (username: string) => rawRequest<{ message: string }>(`/users/${username}/block`, { method: 'DELETE' }),
+  },
+  admin: {
+    users: (params: { q?: string; status?: string; limit?: number; offset?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.q) search.set('q', params.q);
+      if (params.status) search.set('status', params.status);
+      if (params.limit) search.set('limit', String(params.limit));
+      if (params.offset) search.set('offset', String(params.offset));
+      const query = search.toString();
+      return rawRequest<Page<AdminUser>>(`/admin/users${query ? `?${query}` : ''}`);
+    },
+    stats: () => rawRequest<AdminStats>('/admin/stats'),
+    auditLogs: (limit = 20, offset = 0) =>
+      rawRequest<Page<AuditLog>>(`/admin/audit-logs?limit=${limit}&offset=${offset}`),
+    suspend: (id: string, reason: string, days?: number) =>
+      rawRequest<AdminUser>(`/admin/users/${id}/suspend`, { method: 'POST', body: { reason, days } }),
+    ban: (id: string, reason: string) =>
+      rawRequest<AdminUser>(`/admin/users/${id}/ban`, { method: 'POST', body: { reason } }),
+    reinstate: (id: string) => rawRequest<AdminUser>(`/admin/users/${id}/reinstate`, { method: 'POST' }),
+  },
+};

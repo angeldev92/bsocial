@@ -1,0 +1,51 @@
+name: bsocial
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bsocial}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bsocial}
+      POSTGRES_DB: ${POSTGRES_DB:-bsocial}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bsocial} -d ${POSTGRES_DB:-bsocial}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in your .env file}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bsocial}:${POSTGRES_PASSWORD:-bsocial}@db:5432/${POSTGRES_DB:-bsocial}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      MEDIA_ROOT: /app/var/media
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-console}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+    volumes:
+      - media_data:/app/var/media
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  media_data:
