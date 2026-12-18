@@ -34,6 +34,7 @@ export const dictionaries = {
     nav: {
       home: 'Home',
       discover: 'Discover',
+      search: 'Search',
       reels: 'Reels',
       groups: 'Groups',
       friends: 'Friends',
@@ -156,6 +157,22 @@ export const dictionaries = {
       delete: 'Delete',
       error: 'That message could not be sent.',
       group: 'Group',
+    },
+    search: {
+      title: 'Search',
+      subtitle: 'People, posts, groups and reels in one place.',
+      placeholder: 'Search Bsocial',
+      start: 'What are you looking for?',
+      startBody: 'Type a name, a word from a post, a group or a hashtag.',
+      none: 'Nothing found',
+      noneBody: 'Try a shorter word, or check the spelling.',
+      section: {
+        all: 'All',
+        people: 'People',
+        posts: 'Posts',
+        groups: 'Groups',
+        reels: 'Reels',
+      },
     },
     groups: {
       title: 'Groups',
@@ -516,6 +533,7 @@ export const dictionaries = {
     nav: {
       home: 'الرئيسية',
       discover: 'اكتشف',
+      search: 'بحث',
       reels: 'ريلز',
       groups: 'جروبات',
       friends: 'الأصدقاء',
@@ -638,6 +656,22 @@ export const dictionaries = {
       delete: 'حذف',
       error: 'الرسالة مابعتتش.',
       group: 'جروب',
+    },
+    search: {
+      title: 'بحث',
+      subtitle: 'ناس وبوستات وجروبات وريلز في مكان واحد.',
+      placeholder: 'دوّر في بي سوشيال',
+      start: 'بتدوّر على إيه؟',
+      startBody: 'اكتب اسم، أو كلمة من بوست، أو جروب، أو هاشتاج.',
+      none: 'مفيش نتايج',
+      noneBody: 'جرّب كلمة أقصر، أو راجع الحروف.',
+      section: {
+        all: 'الكل',
+        people: 'ناس',
+        posts: 'بوستات',
+        groups: 'جروبات',
+        reels: 'ريلز',
+      },
     },
     groups: {
       title: 'الجروبات',

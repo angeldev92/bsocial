@@ -32,6 +32,8 @@ import type {
   GroupPrivacy,
   Reel,
   ReelPage,
+  SearchResults,
+  SearchSection,
   PublicUser,
   Session,
   Story,
@@ -290,6 +292,16 @@ export const api = {
     save: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'POST' }),
     unsave: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'DELETE' }),
     hide: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/hide`, { method: 'POST' }),
+  },
+  search: {
+    query: (params: { q: string; type?: SearchSection; sort?: 'recent' | 'relevant'; limit?: number; offset?: number }) => {
+      const search = new URLSearchParams({ q: params.q });
+      if (params.type) search.set('type', params.type);
+      if (params.sort) search.set('sort', params.sort);
+      if (params.limit) search.set('limit', String(params.limit));
+      if (params.offset) search.set('offset', String(params.offset));
+      return rawRequest<SearchResults>(`/search?${search.toString()}`);
+    },
   },
   groups: {
     list: (params: { q?: string; limit?: number; offset?: number } = {}) => {

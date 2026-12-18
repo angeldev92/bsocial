@@ -123,6 +123,19 @@ export interface GroupJoinRequest {
   user: UserCard;
 }
 
+export type SearchSection = 'all' | 'people' | 'posts' | 'groups' | 'reels';
+
+export interface SearchResults {
+  query: string;
+  people: UserCard[];
+  posts: Post[];
+  groups: Group[];
+  reels: Reel[];
+  totals: { people: number; posts: number; groups: number; reels: number };
+  limit: number;
+  offset: number;
+}
+
 export interface Page<T> {
   items: T[];
   total: number;

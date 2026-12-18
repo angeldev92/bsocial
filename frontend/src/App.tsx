@@ -13,6 +13,7 @@ import { FriendsPage } from '@/features/friends/FriendsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { MessagesPage } from '@/features/messages/MessagesPage';
 import { ReelsPage } from '@/features/reels/ReelsPage';
+import { SearchPage } from '@/features/search/SearchPage';
 import { GroupDetailPage, GroupsPage } from '@/features/groups/GroupsPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
@@ -58,6 +59,16 @@ export function App() {
           <ProtectedRoute>
             <AppShell>
               <MessagesPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/search"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <SearchPage />
             </AppShell>
           </ProtectedRoute>
         }
