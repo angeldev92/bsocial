@@ -3,14 +3,21 @@ import type {
   AdminUser,
   AuditLog,
   AuthResponse,
+  Comment,
+  CommentPage,
+  FeedPage,
   FollowRequest,
   LoginEvent,
   Me,
   Page,
+  Post,
+  ReactionKind,
+  ReactionSummary,
   PublicUser,
   Session,
   Settings,
   UserCard,
+  Visibility,
 } from './types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
@@ -207,6 +214,52 @@ export const api = {
     unfollow: (username: string) => rawRequest<{ message: string }>(`/users/${username}/follow`, { method: 'DELETE' }),
     block: (username: string) => rawRequest<{ message: string }>(`/users/${username}/block`, { method: 'POST' }),
     unblock: (username: string) => rawRequest<{ message: string }>(`/users/${username}/block`, { method: 'DELETE' }),
+  },
+  content: {
+    feed: (params: { scope?: 'following' | 'discover'; cursor?: string | null; limit?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.scope) search.set('scope', params.scope);
+      if (params.cursor) search.set('cursor', params.cursor);
+      if (params.limit) search.set('limit', String(params.limit));
+      return rawRequest<FeedPage>(`/feed?${search.toString()}`);
+    },
+    saved: (limit = 20) => rawRequest<FeedPage>(`/feed/saved?limit=${limit}`),
+    create: (input: {
+      body: string;
+      visibility?: Visibility;
+      background?: string | null;
+      link_url?: string | null;
+      location?: string | null;
+    }) => rawRequest<Post>('/posts', { method: 'POST', body: input }),
+    get: (id: string) => rawRequest<Post>(`/posts/${id}`),
+    update: (id: string, input: { body?: string; visibility?: Visibility }) =>
+      rawRequest<Post>(`/posts/${id}`, { method: 'PATCH', body: input }),
+    remove: (id: string) => rawRequest<{ message: string }>(`/posts/${id}`, { method: 'DELETE' }),
+    byAuthor: (username: string, limit = 20) =>
+      rawRequest<FeedPage>(`/users/${username}/posts?limit=${limit}`),
+    react: (id: string, kind: ReactionKind) =>
+      rawRequest<ReactionSummary>(`/posts/${id}/reaction`, { method: 'PUT', body: { kind } }),
+    unreact: (id: string) => rawRequest<ReactionSummary>(`/posts/${id}/reaction`, { method: 'DELETE' }),
+    comments: (id: string, params: { cursor?: string | null; limit?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.cursor) search.set('cursor', params.cursor);
+      if (params.limit) search.set('limit', String(params.limit));
+      return rawRequest<CommentPage>(`/posts/${id}/comments?${search.toString()}`);
+    },
+    addComment: (id: string, body: string, parentId?: string | null) =>
+      rawRequest<Comment>(`/posts/${id}/comments`, {
+        method: 'POST',
+        body: { body, parent_id: parentId ?? null },
+      }),
+    updateComment: (commentId: string, body: string) =>
+      rawRequest<Comment>(`/comments/${commentId}`, { method: 'PATCH', body: { body } }),
+    removeComment: (commentId: string) =>
+      rawRequest<{ message: string }>(`/comments/${commentId}`, { method: 'DELETE' }),
+    reactToComment: (commentId: string, kind: ReactionKind) =>
+      rawRequest<ReactionSummary>(`/comments/${commentId}/reaction`, { method: 'PUT', body: { kind } }),
+    save: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'POST' }),
+    unsave: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'DELETE' }),
+    hide: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/hide`, { method: 'POST' }),
   },
   admin: {
     users: (params: { q?: string; status?: string; limit?: number; offset?: number } = {}) => {

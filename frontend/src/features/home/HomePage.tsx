@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { profileCompletion } from '@/lib/utils';
 import { UserRow } from '@/features/people/UserRow';
+import { Feed } from '@/features/feed/Feed';
 
 export function HomePage() {
   const { t, formatDateTime, formatNumber } = useI18n();
@@ -107,6 +108,8 @@ export function HomePage() {
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section className="space-y-4">
+          <Feed />
+
           <div className="card p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">{t('home.profileCompletion')}</h2>
@@ -128,7 +131,6 @@ export function HomePage() {
                 {user.profile.visibility === 'public' ? t('settings.visibilityPublic') : t('settings.visibilityPrivate')}
               </Badge>
             </div>
-            <p className="mt-4 text-xs leading-relaxed text-muted">{t('home.feedComing')}</p>
           </div>
 
           <div className="card p-5">

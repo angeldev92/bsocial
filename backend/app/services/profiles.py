@@ -218,12 +218,40 @@ def public_user(db: Session, target: User, viewer: User | None) -> PublicUser:
         profile=profile,
         followers_count=followers_count(db, target.id),
         following_count=following_count(db, target.id),
-        posts_count=0,
+        posts_count=posts_count(db, target, viewer),
         restricted=not can_see_details,
         follow_status=follow.status.value if follow else None,
         is_blocked=blocked,
         joined_at=target.created_at,
     )
+
+
+def posts_count(db: Session, author: User, viewer: User | None) -> int:
+    """How many posts the viewer is allowed to know exist.
+
+    The total follows the same rules as reading a post: a private account exposes
+    none of them to outsiders, a private post is only ever counted for its author,
+    and a followers-only post needs an accepted follow.
+    """
+    from app.models import Content
+
+    stmt = (
+        select(func.count())
+        .select_from(Content)
+        .where(Content.author_id == author.id, Content.deleted_at.is_(None))
+    )
+    if viewer is not None and viewer.id == author.id:
+        return int(db.scalar(stmt) or 0)
+
+    row = _follow_row(db, viewer.id, author.id) if viewer is not None else None
+    follower = row is not None and row.status == FollowStatus.ACCEPTED
+    if author.profile.visibility != ProfileVisibility.PUBLIC and not follower:
+        return 0
+    if not follower:
+        stmt = stmt.where(Content.visibility == AudienceVisibility.PUBLIC)
+    else:
+        stmt = stmt.where(Content.visibility != AudienceVisibility.PRIVATE)
+    return int(db.scalar(stmt) or 0)
 
 
 def update_profile(db: Session, user: User, payload: dict, *, ip: str | None = None,

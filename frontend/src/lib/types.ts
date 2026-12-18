@@ -156,3 +156,55 @@ export interface AuditLog {
   ip_address: string | null;
   created_at: string;
 }
+
+export type Visibility = 'public' | 'followers' | 'private';
+export type ReactionKind = 'like' | 'love' | 'haha' | 'wow' | 'sad' | 'angry';
+
+export interface Post {
+  id: string;
+  body: string;
+  background: string | null;
+  link_url: string | null;
+  location: string | null;
+  visibility: Visibility;
+  created_at: string;
+  edited_at: string | null;
+  author: UserCard;
+  media: Media[];
+  reaction_count: number;
+  comment_count: number;
+  my_reaction: ReactionKind | null;
+  saved: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+}
+
+export interface FeedPage {
+  items: Post[];
+  next_cursor: string | null;
+  scope: string;
+}
+
+export interface Comment {
+  id: string;
+  content_id: string;
+  parent_id: string | null;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+  author: UserCard;
+  reaction_count: number;
+  my_reaction: ReactionKind | null;
+  can_edit: boolean;
+  can_delete: boolean;
+}
+
+export interface CommentPage {
+  items: Comment[];
+  next_cursor: string | null;
+}
+
+export interface ReactionSummary {
+  reaction_count: number;
+  my_reaction: ReactionKind | null;
+}

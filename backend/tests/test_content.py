@@ -344,3 +344,28 @@ def test_hidden_post_leaves_the_feed(client, user, second_user):
 def test_unknown_post_is_404(client, user):
     response = client.get(f"/api/v1/posts/{uuid.uuid4()}", headers=auth_headers(user["access_token"]))
     assert response.status_code == 404
+
+
+# ------------------------------------------------------------------- profile count
+def test_profile_post_count_follows_visibility(client, user, second_user):
+    _post(client, user, visibility="public")
+    _post(client, user, visibility="public")
+    _post(client, user, visibility="private")
+    _post(client, user, visibility="followers")
+
+    own = client.get(f"/api/v1/users/{user['user']['username']}", headers=auth_headers(user["access_token"]))
+    assert own.json()["posts_count"] == 4
+
+    stranger = client.get(f"/api/v1/users/{user['user']['username']}", headers=auth_headers(second_user["access_token"]))
+    assert stranger.json()["posts_count"] == 2
+
+    _follow(client, second_user, user["user"]["username"])
+    follower = client.get(f"/api/v1/users/{user['user']['username']}", headers=auth_headers(second_user["access_token"]))
+    assert follower.json()["posts_count"] == 3
+
+
+def test_private_profile_reports_no_posts_to_outsiders(client, db, user, second_user):
+    _post(client, user, visibility="public")
+    _set_private_profile(client, db, user)
+    outsider = client.get(f"/api/v1/users/{user['user']['username']}", headers=auth_headers(second_user["access_token"]))
+    assert outsider.json()["posts_count"] == 0

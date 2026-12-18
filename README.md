@@ -12,7 +12,7 @@ Developed by **BurnMyWallet**. Licensed under the MIT License.
 
 ## Status
 
-Phase 1 is complete and tested. Every feature below is wired end to end: UI → API → PostgreSQL, with permissions and validation enforced on the server.
+Phase 1 is complete and tested, and Phase 2 (posts, feed, reactions and comments) is merged end to end: the feed, composer, reactions and comment threads run against real data with server-enforced visibility. Every feature below is wired end to end: UI → API → PostgreSQL, with permissions and validation enforced on the server.
 
 | Area | What works |
 | --- | --- |
@@ -25,7 +25,7 @@ Phase 1 is complete and tested. Every feature below is wired end to end: UI → 
 | Admin | Platform statistics, account search, suspend/ban/reinstate, audit trail |
 | Interface | Four themes (Bsocial Dark, Bsocial Light, Midnight, Ember), Arabic/English with RTL, responsive desktop/mobile layouts, skeletons, toasts, modals |
 
-Phases 2–6 (posts, feed, stories, reels, messenger, groups, pages, search, full moderation) are specified in [docs/ROADMAP.md](docs/ROADMAP.md). The interface deliberately contains no placeholder buttons: anything not built yet is not shown.
+Phases 3–6 (stories, reels, messenger, groups, pages, search, full moderation) are specified in [docs/ROADMAP.md](docs/ROADMAP.md). The interface deliberately contains no placeholder buttons: anything not built yet is not shown.
 
 ## Stack
 
