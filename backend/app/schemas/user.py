@@ -63,6 +63,8 @@ class PublicUser(UserCard):
     followers_count: int = 0
     following_count: int = 0
     posts_count: int = 0
+    friends_count: int = 0
+    friend_status: str = "none"
     restricted: bool = False
     follow_status: str | None = None
     is_blocked: bool = False

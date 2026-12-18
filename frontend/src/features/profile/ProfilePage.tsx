@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, CalendarDays, Globe, Link2, Lock, MapPin, ShieldOff, UserMinus, UserPlus } from 'lucide-react';
+import { BadgeCheck, CalendarDays, Globe, Link2, Lock, MapPin, ShieldOff, UserMinus, UserPlus, Users } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useI18n } from '@/i18n';
@@ -22,23 +22,28 @@ export function ProfilePage() {
   const queryClient = useQueryClient();
   const [list, setList] = useState<'followers' | 'following' | null>(null);
 
+  // The session is restored asynchronously. Asking for a profile before the access
+  // token exists returns the anonymous view (no follow state, no friend state) and
+  // then caches it, so wait for auth to settle and key the cache by viewer.
+  const viewerKey = status === 'authenticated' ? (me?.id ?? 'unknown') : status;
   const { data, isLoading, error } = useQuery({
-    queryKey: ['public-user', username],
+    queryKey: ['public-user', username, viewerKey],
     queryFn: () => api.users.get(username),
-    enabled: Boolean(username),
+    enabled: Boolean(username) && status !== 'loading',
     retry: false,
   });
 
   const listQuery = useQuery({
-    queryKey: ['user-list', username, list],
+    queryKey: ['user-list', username, list, viewerKey],
     queryFn: () => (list === 'followers' ? api.users.followers(username) : api.users.following(username)),
-    enabled: Boolean(list),
+    enabled: Boolean(list) && status !== 'loading',
     retry: false,
   });
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['public-user', username] });
     await queryClient.invalidateQueries({ queryKey: ['user-list', username] });
+    await queryClient.invalidateQueries({ queryKey: ['friends'] });
   };
 
   const follow = useMutation({
@@ -49,6 +54,26 @@ export function ProfilePage() {
   const unfollow = useMutation({
     mutationFn: () => api.users.unfollow(username),
     onSuccess: invalidate,
+    onError: (err) => push(err instanceof ApiError ? err.message : t('common.error'), 'error'),
+  });
+  const friend = useMutation<unknown, unknown, void>({
+    mutationFn: () =>
+      data?.friend_status === 'friends'
+        ? api.friends.remove(username)
+        : api.friends.send(username),
+    onSuccess: () => {
+      push(
+        data?.friend_status === 'friends'
+          ? t('friends.removed')
+          : data?.friend_status === 'request_received'
+            ? t('friends.accepted')
+            : t('friends.sent'),
+        'success',
+      );
+      void invalidate();
+      void queryClient.invalidateQueries({ queryKey: ['friend-requests'] });
+      void queryClient.invalidateQueries({ queryKey: ['friends'] });
+    },
     onError: (err) => push(err instanceof ApiError ? err.message : t('common.error'), 'error'),
   });
   const block = useMutation({
@@ -119,6 +144,28 @@ export function ProfilePage() {
                   )}
                   {followLabel}
                 </Button>
+                {data.friend_status !== 'request_sent' ? (
+                  <Button
+                    size="sm"
+                    variant={data.friend_status === 'friends' ? 'secondary' : 'primary'}
+                    loading={friend.isPending}
+                    onClick={() => {
+                      if (data.friend_status === 'friends' && !window.confirm(t('friends.removeConfirm'))) return;
+                      friend.mutate();
+                    }}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    {data.friend_status === 'friends'
+                      ? t('friends.friends')
+                      : data.friend_status === 'request_received'
+                        ? t('friends.acceptFriend')
+                        : t('friends.addFriend')}
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="secondary" disabled>
+                    {t('friends.requestSent')}
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" loading={block.isPending} onClick={() => block.mutate()}>
                   <ShieldOff className="h-3.5 w-3.5" />
                   {data.is_blocked ? t('profile.unblock') : t('profile.block')}
@@ -228,10 +275,12 @@ export function ProfilePage() {
               </div>
             </div>
             <div className="card p-5">
-              <h2 className="text-sm font-semibold">{t('home.posts')}</h2>
-              <div className="mt-2 flex items-center gap-2">
+              <h2 className="text-sm font-semibold">{t('profile.postsTitle')}</h2>
+              <div className="mt-2 flex items-center justify-between gap-2">
                 <Badge tone="neutral">{formatNumber(data.posts_count)}</Badge>
-                <p className="text-xs text-muted">{t('home.feedComing')}</p>
+                <Link to="/home" className="text-xs link">
+                  {t('profile.viewPosts')}
+                </Link>
               </div>
             </div>
           </aside>

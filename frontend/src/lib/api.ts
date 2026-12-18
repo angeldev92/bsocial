@@ -7,6 +7,8 @@ import type {
   CommentPage,
   FeedPage,
   FollowRequest,
+  FriendRequest,
+  FriendRequests,
   LoginEvent,
   Me,
   Media,
@@ -269,6 +271,17 @@ export const api = {
     save: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'POST' }),
     unsave: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'DELETE' }),
     hide: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/hide`, { method: 'POST' }),
+  },
+  friends: {
+    list: (limit = 20, offset = 0) => rawRequest<Page<UserCard>>(`/friends?limit=${limit}&offset=${offset}`),
+    ofUser: (username: string, limit = 20, offset = 0) =>
+      rawRequest<Page<UserCard>>(`/friends/${username}?limit=${limit}&offset=${offset}`),
+    requests: () => rawRequest<FriendRequests>('/friends/requests'),
+    send: (username: string) =>
+      rawRequest<FriendRequest>('/friends/requests', { method: 'POST', body: { username } }),
+    accept: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/accept`, { method: 'POST' }),
+    decline: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/decline`, { method: 'POST' }),
+    remove: (username: string) => rawRequest<{ message: string }>(`/friends/${username}`, { method: 'DELETE' }),
   },
   admin: {
     users: (params: { q?: string; status?: string; limit?: number; offset?: number } = {}) => {

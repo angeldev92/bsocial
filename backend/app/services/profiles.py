@@ -219,11 +219,25 @@ def public_user(db: Session, target: User, viewer: User | None) -> PublicUser:
         followers_count=followers_count(db, target.id),
         following_count=following_count(db, target.id),
         posts_count=posts_count(db, target, viewer),
+        friends_count=_friends_count(db, target),
+        friend_status=_friend_status(db, viewer, target),
         restricted=not can_see_details,
         follow_status=follow.status.value if follow else None,
         is_blocked=blocked,
         joined_at=target.created_at,
     )
+
+
+def _friends_count(db: Session, target: User) -> int:
+    from app.services import friends as friend_service
+
+    return friend_service.friends_count(db, target.id)
+
+
+def _friend_status(db: Session, viewer: User | None, target: User) -> str:
+    from app.services import friends as friend_service
+
+    return friend_service.friend_status(db, viewer, target)
 
 
 def posts_count(db: Session, author: User, viewer: User | None) -> int:

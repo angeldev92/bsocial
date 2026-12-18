@@ -64,6 +64,8 @@ export interface UserCard {
 }
 
 export interface PublicUser extends UserCard {
+  friends_count: number;
+  friend_status: 'none' | 'request_sent' | 'request_received' | 'friends';
   bio: string | null;
   location: string | null;
   website: string | null;
@@ -207,4 +209,15 @@ export interface CommentPage {
 export interface ReactionSummary {
   reaction_count: number;
   my_reaction: ReactionKind | null;
+}
+
+export interface FriendRequest {
+  id: string;
+  user: UserCard;
+  created_at: string;
+}
+
+export interface FriendRequests {
+  incoming: FriendRequest[];
+  outgoing: FriendRequest[];
 }

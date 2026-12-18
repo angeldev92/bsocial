@@ -14,7 +14,7 @@ from app.models.content import (
     SavedPost,
 )
 from app.models.media import MediaFile
-from app.models.social import Block, Follow
+from app.models.social import Block, Follow, Friendship
 from app.models.user import Profile, TwoFactorBackupCode, User, UserSettings
 
 __all__ = [
@@ -32,6 +32,7 @@ __all__ = [
     "EmailOutbox",
     "EmailToken",
     "Follow",
+    "Friendship",
     "LoginEvent",
     "MediaFile",
     "Profile",

@@ -9,6 +9,7 @@ import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { HomePage } from '@/features/home/HomePage';
 import { DiscoverPage } from '@/features/people/DiscoverPage';
+import { FriendsPage } from '@/features/friends/FriendsPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage';
@@ -43,6 +44,16 @@ export function App() {
           <ProtectedRoute>
             <AppShell>
               <DiscoverPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/friends"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <FriendsPage />
             </AppShell>
           </ProtectedRoute>
         }
