@@ -12,7 +12,7 @@ import { useI18n } from '@/i18n';
 import { sectionBadge } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
-const SECTIONS: SearchSection[] = ['all', 'people', 'posts', 'groups', 'reels'];
+const SECTIONS: SearchSection[] = ['all', 'people', 'posts', 'groups', 'pages', 'reels'];
 
 export function SearchPage() {
   const { t } = useI18n();
@@ -138,6 +138,32 @@ export function SearchPage() {
                     {group.description ? (
                       <p className="mt-1 line-clamp-2 text-sm text-muted" dir="auto">
                         {group.description}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {data && data.pages.length > 0 ? (
+            <section className="space-y-2">
+              <h2 className="text-sm font-semibold">{t('search.section.pages')}</h2>
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {data.pages.map((page) => (
+                  <li key={page.id} className="rounded-2xl border bg-surface p-3">
+                    <Link to={`/pages/${page.slug}`} className="text-sm font-semibold">
+                      {page.name}
+                    </Link>
+                    <p className="text-xs text-muted">
+                      {t(`pages.category.${page.category}` as const)} ·{' '}
+                      {page.follower_count === 1
+                        ? t('pages.followerOne')
+                        : t('pages.followers', { count: page.follower_count })}
+                    </p>
+                    {page.about ? (
+                      <p className="mt-1 line-clamp-2 text-sm text-muted" dir="auto">
+                        {page.about}
                       </p>
                     ) : null}
                   </li>

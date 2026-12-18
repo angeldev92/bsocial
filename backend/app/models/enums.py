@@ -107,6 +107,12 @@ class GroupJoinStatus(StrEnum):
     DECLINED = "declined"
 
 
+class PageCategory(StrEnum):
+    PERSONAL = "personal"
+    BUSINESS = "business"
+    CREATOR = "creator"
+
+
 class ContainerKind(StrEnum):
     USER = "user"
     GROUP = "group"

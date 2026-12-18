@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     media,
     messaging,
     notifications,
+    pages,
     realtime,
     reels,
     search,
@@ -29,6 +30,7 @@ api_router.include_router(media.router)
 api_router.include_router(content.router)
 api_router.include_router(friends.router)
 api_router.include_router(groups.router)
+api_router.include_router(pages.router)
 api_router.include_router(notifications.router)
 api_router.include_router(stories.router)
 api_router.include_router(reels.router)

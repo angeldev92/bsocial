@@ -119,11 +119,17 @@ def can_view_content(db: Session, content: Content, viewer: User | None) -> bool
 
 def _can_view_container_content(db: Session, content: Content, viewer: User | None) -> bool:
     """A private group's content is readable by its members only."""
-    from app.models import Group
+    from app.models import Group, Page
     from app.models.enums import GroupPrivacy
 
     container = db.get(ContentContainer, content.container_id)
-    if container is None or container.kind != ContainerKind.GROUP:
+    if container is None:
+        return True
+    if container.kind == ContainerKind.PAGE:
+        # Pages are public, but a deleted page has no audience at all.
+        page = db.scalar(select(Page).where(Page.container_id == container.id))
+        return page is not None and page.deleted_at is None
+    if container.kind != ContainerKind.GROUP:
         return True
     group = db.scalar(select(Group).where(Group.container_id == container.id))
     if group is None or group.deleted_at is not None:

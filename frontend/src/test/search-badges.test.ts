@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sectionBadge } from '@/lib/search';
 
-const totals = { people: 0, posts: 2, groups: 2, reels: 1 };
+const totals = { people: 0, posts: 2, groups: 2, pages: 1, reels: 1 };
 
 describe('search tab badges', () => {
   it('shows every section count when the search covered every section', () => {

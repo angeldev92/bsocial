@@ -27,6 +27,11 @@ import type {
   NotificationPreference,
   NotificationType,
   Page,
+  PageAnalytics,
+  PageCategory,
+  PageListPage,
+  PageMember,
+  SocialPage,
   Post,
   ReactionKind,
   ReactionSummary,
@@ -389,6 +394,52 @@ export const api = {
     decline: (id: string) => rawRequest<{ message: string }>(`/conversations/${id}/decline`, { method: 'POST' }),
     removeMessage: (id: string, messageId: string) =>
       rawRequest<{ message: string }>(`/conversations/${id}/messages/${messageId}`, { method: 'DELETE' }),
+  },
+  pages: {
+    list: (params: { q?: string; category?: PageCategory; limit?: number; offset?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.q) search.set('q', params.q);
+      if (params.category) search.set('category', params.category);
+      if (params.limit) search.set('limit', String(params.limit));
+      if (params.offset) search.set('offset', String(params.offset));
+      return rawRequest<PageListPage>(`/pages?${search.toString()}`);
+    },
+    create: (input: {
+      name: string;
+      slug?: string | null;
+      category?: PageCategory;
+      about?: string | null;
+      website?: string | null;
+      location?: string | null;
+      accent?: string | null;
+    }) => rawRequest<SocialPage>('/pages', { method: 'POST', body: input }),
+    get: (id: string) => rawRequest<SocialPage>(`/pages/${id}`),
+    bySlug: (slug: string) => rawRequest<SocialPage>(`/pages/by-slug/${slug}`),
+    update: (
+      id: string,
+      input: Partial<{
+        name: string;
+        category: PageCategory;
+        about: string | null;
+        website: string | null;
+        location: string | null;
+        accent: string;
+      }>,
+    ) => rawRequest<SocialPage>(`/pages/${id}`, { method: 'PATCH', body: input }),
+    remove: (id: string) => rawRequest<{ message: string }>(`/pages/${id}`, { method: 'DELETE' }),
+    follow: (id: string) => rawRequest<SocialPage>(`/pages/${id}/follow`, { method: 'POST' }),
+    unfollow: (id: string) => rawRequest<SocialPage>(`/pages/${id}/follow`, { method: 'DELETE' }),
+    followers: (id: string, limit = 20) =>
+      rawRequest<{ items: UserCard[]; total: number }>(`/pages/${id}/followers?limit=${limit}`),
+    team: (id: string) => rawRequest<{ items: PageMember[]; total: number }>(`/pages/${id}/team`),
+    setRole: (id: string, memberId: string, role: GroupRole) =>
+      rawRequest<PageMember>(`/pages/${id}/team/${memberId}`, { method: 'PATCH', body: { role } }),
+    removeMember: (id: string, memberId: string) =>
+      rawRequest<{ message: string }>(`/pages/${id}/team/${memberId}`, { method: 'DELETE' }),
+    posts: (id: string) => rawRequest<FeedPage>(`/pages/${id}/posts`),
+    createPost: (id: string, input: { body: string; visibility?: Visibility }) =>
+      rawRequest<FeedPage>(`/pages/${id}/posts`, { method: 'POST', body: input }),
+    analytics: (id: string) => rawRequest<PageAnalytics>(`/pages/${id}/analytics`),
   },
   stories: {
     tray: () => rawRequest<{ items: StoryTrayItem[] }>('/stories'),

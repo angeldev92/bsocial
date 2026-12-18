@@ -17,6 +17,7 @@ from app.models.groups import Group, GroupInvite, GroupJoinRequest
 from app.models.media import MediaFile
 from app.models.messaging import Conversation, ConversationParticipant, Message
 from app.models.notifications import Notification, NotificationPreference
+from app.models.pages import Page
 from app.models.reels import Reel
 from app.models.social import Block, Follow, Friendship
 from app.models.stories import Story, StoryView
@@ -31,6 +32,7 @@ __all__ = [
     "Content",
     "ContentContainer",
     "HiddenPost",
+    "Page",
     "Post",
     "PostMedia",
     "Reaction",

@@ -138,15 +138,63 @@ export interface GroupJoinRequest {
   user: UserCard;
 }
 
-export type SearchSection = 'all' | 'people' | 'posts' | 'groups' | 'reels';
+export type PageCategory = 'personal' | 'business' | 'creator';
+
+export interface SocialPage {
+  id: string;
+  slug: string;
+  name: string;
+  category: PageCategory;
+  about: string | null;
+  website: string | null;
+  location: string | null;
+  accent: string;
+  created_at: string;
+  follower_count: number;
+  post_count: number;
+  my_role: GroupRole | null;
+  is_following: boolean;
+  can_manage: boolean;
+  can_post: boolean;
+}
+
+export interface PageListPage {
+  items: SocialPage[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PageMember {
+  user: UserCard;
+  role: GroupRole;
+}
+
+export interface PageAnalytics {
+  followers: number;
+  new_followers_7d: number;
+  posts: number;
+  reactions: number;
+  comments: number;
+  top_posts: {
+    id: string;
+    body: string;
+    created_at: string;
+    reactions: number;
+    comments: number;
+  }[];
+}
+
+export type SearchSection = 'all' | 'people' | 'posts' | 'groups' | 'pages' | 'reels';
 
 export interface SearchResults {
   query: string;
   people: UserCard[];
   posts: Post[];
   groups: Group[];
+  pages: SocialPage[];
   reels: Reel[];
-  totals: { people: number; posts: number; groups: number; reels: number };
+  totals: { people: number; posts: number; groups: number; pages: number; reels: number };
   limit: number;
   offset: number;
 }

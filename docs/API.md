@@ -168,6 +168,20 @@ directly with `uvicorn` (local development) serves it on `http://localhost:8000`
 | POST | `/conversations/groups` | yes | Create a group conversation |
 | GET | `/conversations/{id}` | yes | One conversation |
 | GET | `/conversations/{id}/messages` | yes | Messages, cursor paged |
+| POST | `/pages` | yes | Create a page; the creator becomes its owner |
+| GET | `/pages` | yes | Discover pages (`q`, `category`, paging) |
+| GET | `/pages/by-slug/{slug}` | yes | One page by its address |
+| PATCH | `/pages/{id}` | team | Change the page's identity and customization |
+| DELETE | `/pages/{id}` | owner | Delete a page; its posts go with it |
+| POST | `/pages/{id}/follow` | yes | Follow a page |
+| DELETE | `/pages/{id}/follow` | follower | Stop following a page |
+| GET | `/pages/{id}/followers` | yes | Who follows the page |
+| GET | `/pages/{id}/team` | team | Roles on the page |
+| PATCH | `/pages/{id}/team/{user_id}` | owner | Set a follower's role (admin, editor, follower) |
+| DELETE | `/pages/{id}/team/{user_id}` | team | Remove someone from the page |
+| GET | `/pages/{id}/posts` | yes | The page's posts |
+| POST | `/pages/{id}/posts` | team | Post as the page |
+| GET | `/pages/{id}/analytics` | team | Followers, posts, reactions, comments and top posts |
 | GET | `/conversations/requests` | yes | Pending message requests (`direction=incoming` default, or `outgoing`) |
 | POST | `/conversations/{id}/accept` | yes | Recipient accepts a request; the thread becomes an ordinary chat |
 | POST | `/conversations/{id}/decline` | yes | Recipient declines; the thread is gone for both sides |

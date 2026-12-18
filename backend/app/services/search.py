@@ -14,20 +14,22 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ValidationError
-from app.models import Content, Group, Post, Profile, Reel, User
+from app.models import Content, Group, Page, Post, Profile, Reel, User
 from app.models.enums import UserStatus
 from app.schemas.content import PostOut
 from app.schemas.groups import GroupOut
+from app.schemas.pages import PageOut
 from app.schemas.reels import ReelOut
 from app.schemas.user import UserCard
 from app.services import content as content_service
 from app.services import groups as group_service
+from app.services import pages as page_service
 from app.services import permissions
 from app.services import profiles as profile_service
 from app.services import reels as reel_service
 
 MAX_LIMIT = 30
-SECTIONS = ("people", "posts", "groups", "reels")
+SECTIONS = ("people", "posts", "groups", "pages", "reels")
 SORTS = ("recent", "relevant")
 
 
@@ -69,8 +71,9 @@ def search(
     people: list[UserCard] = []
     posts: list[PostOut] = []
     groups: list[GroupOut] = []
+    pages: list[PageOut] = []
     reels: list[ReelOut] = []
-    totals = {"people": 0, "posts": 0, "groups": 0, "reels": 0}
+    totals = {"people": 0, "posts": 0, "groups": 0, "pages": 0, "reels": 0}
 
     if "people" in wanted:
         rows = list(
@@ -127,6 +130,24 @@ def search(
         totals["groups"] = len(visible_groups)
         groups = group_service.serialize(db, viewer, visible_groups[offset : offset + limit])
 
+    if "pages" in wanted:
+        rows = list(
+            db.scalars(
+                select(Page)
+                .where(
+                    Page.deleted_at.is_(None),
+                    or_(
+                        Page.name.ilike(pattern, escape="\\"),
+                        Page.about.ilike(pattern, escape="\\"),
+                        Page.slug.ilike(pattern, escape="\\"),
+                    ),
+                )
+                .order_by(Page.created_at.desc())
+            )
+        )
+        totals["pages"] = len(rows)
+        pages = page_service.serialize(db, viewer, rows[offset : offset + limit])
+
     if "reels" in wanted:
         rows = list(
             db.scalars(
@@ -155,6 +176,7 @@ def search(
         "people": people,
         "posts": posts,
         "groups": groups,
+        "pages": pages,
         "reels": reels,
         "totals": totals,
         "limit": limit,

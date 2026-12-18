@@ -11,7 +11,7 @@ import binascii
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import func, or_, select, tuple_
+from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
@@ -142,17 +142,34 @@ def feed(db: Session, viewer: User, *, scope: str = "following", limit: int = 20
         select(Post)
         .join(Content, Post.content_id == Content.id)
         .join(ContentContainer, ContentContainer.id == Content.container_id)
-        # The personal feed carries personal posts; a group's posts live in the group.
-        .where(Content.deleted_at.is_(None), ContentContainer.kind == ContainerKind.USER)
+        # The personal feed carries personal posts and the pages a person follows; a
+        # group's posts live in the group.
+        .where(Content.deleted_at.is_(None))
     )
+
+    from app.services import pages as page_service
 
     if scope == "following":
         followed = select(Follow.following_id).where(
             Follow.follower_id == viewer.id, Follow.status == FollowStatus.ACCEPTED
         )
-        stmt = stmt.where(or_(Content.author_id == viewer.id, Content.author_id.in_(followed)))
+        stmt = stmt.where(
+            or_(
+                and_(
+                    ContentContainer.kind == ContainerKind.USER,
+                    or_(Content.author_id == viewer.id, Content.author_id.in_(followed)),
+                ),
+                and_(
+                    ContentContainer.kind == ContainerKind.PAGE,
+                    Content.container_id.in_(page_service.followed_page_containers(db, viewer)),
+                ),
+            )
+        )
     elif scope == "discover":
-        stmt = stmt.where(Content.visibility == AudienceVisibility.PUBLIC)
+        stmt = stmt.where(
+            Content.visibility == AudienceVisibility.PUBLIC,
+            ContentContainer.kind == ContainerKind.USER,
+        )
     else:
         raise ValidationError("Unknown feed scope")
 
@@ -373,7 +390,7 @@ def _sources(db: Session, viewer: User | None, posts: list[Post]) -> dict[uuid.U
     that group: attribution must never become a side channel that reveals a private
     group's name, and it must not change who can read the post.
     """
-    from app.models import Group
+    from app.models import Group, Page
     from app.models.enums import GroupPrivacy
 
     container_ids = {post.content.container_id for post in posts}
@@ -387,11 +404,23 @@ def _sources(db: Session, viewer: User | None, posts: list[Post]) -> dict[uuid.U
         group.container_id: group
         for group in db.scalars(select(Group).where(Group.container_id.in_(container_ids)))
     }
+    pages = {
+        page.container_id: page
+        for page in db.scalars(select(Page).where(Page.container_id.in_(container_ids)))
+    }
     out: dict[uuid.UUID, PostSource | None] = {}
     for post in posts:
         container = containers.get(post.content.container_id)
         if container is None or container.kind == ContainerKind.USER:
             out[post.id] = None
+            continue
+        if container.kind == ContainerKind.PAGE:
+            page = pages.get(container.id)
+            out[post.id] = (
+                PostSource(kind="page", name=page.name, slug=page.slug)
+                if page is not None and page.deleted_at is None
+                else None
+            )
             continue
         group = groups.get(container.id)
         if group is None or group.deleted_at is not None:
