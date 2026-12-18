@@ -138,6 +138,41 @@ export interface GroupJoinRequest {
   user: UserCard;
 }
 
+export type ReportTarget = 'post' | 'comment' | 'user' | 'group' | 'page' | 'reel' | 'story' | 'message';
+export type ReportReason =
+  | 'spam'
+  | 'harassment'
+  | 'hate'
+  | 'nudity'
+  | 'violence'
+  | 'scam'
+  | 'impersonation'
+  | 'other';
+export type ReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed';
+
+export interface Report {
+  id: string;
+  target_type: ReportTarget;
+  target_id: string;
+  reason: ReportReason;
+  details: string | null;
+  excerpt: string | null;
+  status: ReportStatus;
+  created_at: string;
+  reviewed_at: string | null;
+  resolution_note: string | null;
+  reporter: UserCard | null;
+  target_state: 'visible' | 'removed' | 'gone';
+  target_text: string | null;
+}
+
+export interface ReportPage {
+  items: Report[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export type PageCategory = 'personal' | 'business' | 'creator';
 
 export interface SocialPage {

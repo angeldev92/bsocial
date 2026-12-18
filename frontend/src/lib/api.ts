@@ -31,6 +31,11 @@ import type {
   PageCategory,
   PageListPage,
   PageMember,
+  Report,
+  ReportPage,
+  ReportReason,
+  ReportStatus,
+  ReportTarget,
   SocialPage,
   Post,
   ReactionKind,
@@ -394,6 +399,30 @@ export const api = {
     decline: (id: string) => rawRequest<{ message: string }>(`/conversations/${id}/decline`, { method: 'POST' }),
     removeMessage: (id: string, messageId: string) =>
       rawRequest<{ message: string }>(`/conversations/${id}/messages/${messageId}`, { method: 'DELETE' }),
+  },
+  reports: {
+    create: (input: {
+      target_type: ReportTarget;
+      target_id: string;
+      reason: ReportReason;
+      details?: string | null;
+    }) => rawRequest<Report>('/reports', { method: 'POST', body: input }),
+    mine: (limit = 20) => rawRequest<ReportPage>(`/reports/mine?limit=${limit}`),
+  },
+  moderation: {
+    queue: (params: { status?: ReportStatus; target_type?: ReportTarget; limit?: number; offset?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.status) search.set('status', params.status);
+      if (params.target_type) search.set('target_type', params.target_type);
+      if (params.limit) search.set('limit', String(params.limit));
+      if (params.offset) search.set('offset', String(params.offset));
+      return rawRequest<ReportPage>(`/moderation/reports?${search.toString()}`);
+    },
+    summary: () =>
+      rawRequest<{ by_status: Record<string, number>; open_total: number }>('/moderation/reports/summary'),
+    review: (id: string) => rawRequest<Report>(`/moderation/reports/${id}/review`, { method: 'POST' }),
+    resolve: (id: string, input: { action: 'none' | 'remove_content' | 'suspend_user'; note?: string | null }) =>
+      rawRequest<Report>(`/moderation/reports/${id}/resolve`, { method: 'POST', body: input }),
   },
   pages: {
     list: (params: { q?: string; category?: PageCategory; limit?: number; offset?: number } = {}) => {

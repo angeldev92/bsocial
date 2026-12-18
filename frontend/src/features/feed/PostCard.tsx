@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useI18n } from '@/i18n';
+import { ReportDialog } from '@/features/moderation/ReportDialog';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
 import type { Post } from '@/lib/types';
@@ -176,13 +177,16 @@ export function PostCard({
           <Bookmark className={cn('h-4 w-4', saved && 'fill-current')} />
           {saved ? t('feed.saved') : t('feed.save')}
         </Button>
-        <button
-          type="button"
-          className="ms-auto rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-surface-2"
-          onClick={() => hide.mutate()}
-        >
-          {t('feed.hide')}
-        </button>
+        <div className="ms-auto flex items-center gap-1">
+          <ReportDialog targetType="post" targetId={post.id} label={displayName} />
+          <button
+            type="button"
+            className="rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-surface-2"
+            onClick={() => hide.mutate()}
+          >
+            {t('feed.hide')}
+          </button>
+        </div>
       </footer>
 
       {openComments ? <CommentThread postId={post.id} avatarUrl={avatarUrl} displayName={displayName} /> : null}

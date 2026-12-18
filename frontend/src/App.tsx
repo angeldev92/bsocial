@@ -17,6 +17,7 @@ import { SearchPage } from '@/features/search/SearchPage';
 import { GroupDetailPage, GroupsPage } from '@/features/groups/GroupsPage';
 import { JoinGroupPage } from '@/features/groups/JoinGroupPage';
 import { PageDetailPage, PagesPage } from '@/features/pages/PagesPage';
+import { ModerationPage } from '@/features/moderation/ModerationPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage';
@@ -101,6 +102,16 @@ export function App() {
           <ProtectedRoute>
             <AppShell>
               <GroupDetailPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/moderation"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <ModerationPage />
             </AppShell>
           </ProtectedRoute>
         }

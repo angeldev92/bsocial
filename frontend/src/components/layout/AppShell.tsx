@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Clapperboard, Compass, Flag, Globe2, Search, Home, LogOut, MessageSquare, Palette, Settings, Shield, User as UserIcon, Users } from 'lucide-react';
+import { Clapperboard, Compass, Flag, Globe2, Search, Home, LogOut, MessageSquare, Palette, Settings, Shield, ShieldCheck, User as UserIcon, Users } from 'lucide-react';
 import { Brand } from './Brand';
 import { MobileNav } from './MobileNav';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
@@ -43,6 +43,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   ];
   if (user?.role === 'admin') {
     items.push({ to: '/admin', label: t('nav.admin'), icon: <Shield className="h-5 w-5" /> });
+  }
+  if (user?.role === 'admin' || user?.role === 'moderator') {
+    items.push({ to: '/moderation', label: t('nav.moderation'), icon: <ShieldCheck className="h-5 w-5" /> });
   }
 
   const cycleTheme = () => {
