@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Clapperboard, Compass, Flag, Globe2, Search, Home, LogOut, MessageSquare, Palette, Settings, Shield, User as UserIcon, Users } from 'lucide-react';
 import { Brand } from './Brand';
+import { MobileNav } from './MobileNav';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { Avatar } from '@/components/ui/Avatar';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -9,9 +10,10 @@ import { useI18n } from '@/i18n';
 import { useTheme, THEMES } from '@/theme/ThemeProvider';
 import { cn } from '@/lib/utils';
 
-interface NavItem {
+interface ShellNavItem {
   to: string;
   label: string;
+  short?: string;
   icon: ReactNode;
 }
 
@@ -22,7 +24,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const items: NavItem[] = [
+  const items: ShellNavItem[] = [
     { to: '/home', label: t('nav.home'), icon: <Home className="h-5 w-5" /> },
     { to: '/discover', label: t('nav.discover'), icon: <Compass className="h-5 w-5" /> },
     { to: '/search', label: t('nav.search'), icon: <Search className="h-5 w-5" /> },
@@ -30,7 +32,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     { to: '/groups', label: t('nav.groups'), icon: <Globe2 className="h-5 w-5" /> },
     { to: '/pages', label: t('nav.pages'), icon: <Flag className="h-5 w-5" /> },
     { to: '/friends', label: t('nav.friends'), icon: <Users className="h-5 w-5" /> },
-    { to: '/messages', label: t('nav.messages'), icon: <MessageSquare className="h-5 w-5" /> },
+    {
+      to: '/messages',
+      label: t('nav.messages'),
+      short: t('nav.messagesShort'),
+      icon: <MessageSquare className="h-5 w-5" />,
+    },
     { to: user ? `/u/${user.username}` : '/login', label: t('nav.profile'), icon: <UserIcon className="h-5 w-5" /> },
     { to: '/settings', label: t('nav.settings'), icon: <Settings className="h-5 w-5" /> },
   ];
@@ -127,26 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto w-full max-w-5xl animate-fade-up">{children}</div>
       </main>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-around border-t bg-bg/95 px-2 py-2 backdrop-blur lg:hidden"
-        aria-label={t('nav.primary')}
-      >
-        {items.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              cn(
-                'flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[10px] font-medium text-muted',
-                isActive && 'text-text',
-              )
-            }
-          >
-            {item.icon}
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
-      </nav>
+      <MobileNav items={items} />
     </div>
   );
 }

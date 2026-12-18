@@ -40,6 +40,7 @@ export const dictionaries = {
       pages: 'Pages',
       friends: 'Friends',
       messages: 'Messages',
+      messagesShort: 'Chats',
       profile: 'Profile',
       settings: 'Settings',
       admin: 'Administration',
@@ -48,6 +49,8 @@ export const dictionaries = {
       signOut: 'Sign out',
       menu: 'Menu',
       primary: 'Primary navigation',
+      more: 'More',
+      closeMenu: 'Close menu',
     },
     themes: {
       'bsocial-dark': 'Bsocial Dark',
@@ -618,6 +621,7 @@ export const dictionaries = {
       pages: 'الصفحات',
       friends: 'الأصدقاء',
       messages: 'الرسائل',
+      messagesShort: 'رسائل',
       profile: 'ملفي',
       settings: 'الإعدادات',
       admin: 'الإدارة',
@@ -626,6 +630,8 @@ export const dictionaries = {
       signOut: 'تسجيل الخروج',
       menu: 'القائمة',
       primary: 'التنقل الرئيسي',
+      more: 'المزيد',
+      closeMenu: 'اقفل القائمة',
     },
     themes: {
       'bsocial-dark': 'Bsocial داكن',
