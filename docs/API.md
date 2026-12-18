@@ -82,6 +82,113 @@ directly with `uvicorn` (local development) serves it on `http://localhost:8000`
 | --- | --- | --- | --- |
 | GET | `/media/{id}?variant=full\|thumb` | optional | Streams stored media; private media returns 404 to non-owners |
 
+## Content (feed, posts, comments)
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| GET | `/feed?scope=following\|discover&cursor=&limit=` | yes | Personal posts from you and the people you follow, or public posts |
+| GET | `/feed/saved` | yes | Posts you saved |
+| POST | `/posts` | yes | Create a post; `media_ids` are your own uploads |
+| GET | `/posts/{id}` | optional | One post, if you may see it |
+| PATCH | `/posts/{id}` | yes | Edit body, visibility, link or location |
+| DELETE | `/posts/{id}` | yes | Soft delete |
+| GET | `/users/{username}/posts` | optional | Someone's timeline (personal container only) |
+| PUT | `/posts/{id}/reaction` | yes | Like/love/haha/wow/sad/angry |
+| DELETE | `/posts/{id}/reaction` | yes | Remove your reaction |
+| GET | `/posts/{id}/comments` | optional | Comments, oldest first, cursor paged |
+| POST | `/posts/{id}/comments` | yes | Comment, or reply with `parent_id` |
+| PATCH | `/comments/{id}` | yes | Edit your comment |
+| DELETE | `/comments/{id}` | yes | Delete your comment, or moderate it |
+| PUT | `/comments/{id}/reaction` | yes | React to a comment |
+| DELETE | `/comments/{id}/reaction` | yes | Remove that reaction |
+| POST | `/posts/{id}/save` | yes | Save a post |
+| DELETE | `/posts/{id}/save` | yes | Unsave |
+| POST | `/posts/{id}/hide` | yes | Hide a post from your feed |
+
+## Media
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/media/attachments` | yes | Upload an image (re-encoded) or an MP4/WebM video (kept as uploaded) |
+| DELETE | `/media/attachments/{id}` | yes | Delete an unattached upload |
+| GET | `/media/{id}?variant=full\|thumb` | optional | Stream it; follows the post, reel or profile it belongs to |
+
+## Stories
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/stories` | yes | Photo, video or text story; expires in 24 hours |
+| GET | `/stories` | yes | Tray: you first, then people you follow, with a seen flag |
+| GET | `/stories/{id}` | optional | One live story |
+| POST | `/stories/{id}/view` | yes | Record a view (the author's own view is not counted) |
+| GET | `/stories/{id}/viewers` | yes | Who viewed it; author or staff only |
+| DELETE | `/stories/{id}` | yes | Delete |
+
+## Reels
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/reels` | yes | Create a reel from one of your videos; caption and hashtags optional |
+| GET | `/reels?scope=discover\|following&tag=&cursor=&limit=` | yes | The reel stream, newest first |
+| GET | `/reels/{id}` | optional | One reel |
+| DELETE | `/reels/{id}` | yes | Delete the reel and its video |
+| PUT | `/reels/{id}/reaction` | yes | Like a reel |
+| DELETE | `/reels/{id}/reaction` | yes | Remove the like |
+| GET | `/reels/{id}/comments` | optional | Comments on a reel |
+| POST | `/reels/{id}/comments` | yes | Comment, or reply with `parent_id` |
+| POST | `/reels/{id}/share` | yes | Count a share and return the reel link |
+
+## Groups
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/groups` | yes | Create a group; you become its owner |
+| GET | `/groups?q=&limit=&offset=` | optional | Public groups, plus private ones you are in |
+| GET | `/groups/{id}` | optional | 404 for a private group you are not in |
+| GET | `/groups/by-slug/{slug}` | optional | Same, by address |
+| PATCH | `/groups/{id}` | yes | Owner/admin: name, description, rules; owner only: privacy |
+| DELETE | `/groups/{id}` | yes | Owner only |
+| POST | `/groups/{id}/join` | yes | Joins a public group at once, or asks to join a private one |
+| DELETE | `/groups/{id}/join` | yes | Leave; the owner cannot leave |
+| GET | `/groups/{id}/requests` | yes | Pending join requests (owner/admin) |
+| POST | `/groups/{id}/requests/{rid}/approve` | yes | Approve, which adds the member |
+| POST | `/groups/{id}/requests/{rid}/decline` | yes | Decline |
+| GET | `/groups/{id}/members` | optional | Members with their roles |
+| PATCH | `/groups/{id}/members/{uid}` | yes | Owner: change a role |
+| DELETE | `/groups/{id}/members/{uid}` | yes | Owner/admin: remove a member |
+| GET | `/groups/{id}/posts` | optional | The group's posts |
+| POST | `/groups/{id}/posts` | yes | Post inside the group (members only) |
+
+## Messaging
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| GET | `/conversations` | yes | Your conversations, newest activity first |
+| POST | `/conversations` | yes | Start or reuse a direct conversation |
+| POST | `/conversations/groups` | yes | Create a group conversation |
+| GET | `/conversations/{id}` | yes | One conversation |
+| GET | `/conversations/{id}/messages` | yes | Messages, cursor paged |
+| POST | `/conversations/{id}/read` | yes | Mark read |
+| DELETE | `/conversations/{id}/messages/{mid}` | yes | Delete your message |
+| WS | `/realtime` | yes | Live messages, typing, presence and read receipts |
+
+## Notifications
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| GET | `/notifications?limit=&offset=&unread=` | yes | Your notifications with the unread count |
+| GET | `/notifications/unread-count` | yes | Just the count |
+| POST | `/notifications/read-all` | yes | Mark everything read |
+| POST | `/notifications/{id}/read` | yes | Mark one read |
+| GET | `/notifications/preferences` | yes | Per-type in-app and email switches |
+| PATCH | `/notifications/preferences/{kind}` | yes | Change one switch |
+
+## Search
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| GET | `/search?q=&type=all\|people\|posts\|groups\|reels&sort=recent\|relevant&limit=&offset=` | yes | One query across people, posts, groups and reels; every section is filtered by that feature's own permissions. Totals are returned for the sections the request asked for. |
+
 ## Admin (role: admin)
 
 | Method | Path | Description |
