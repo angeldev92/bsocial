@@ -54,6 +54,14 @@ class PostUpdate(BaseModel):
         return cleaned
 
 
+class PostSource(BaseModel):
+    """Where a post was written. Attribution only: it never widens who may read it."""
+
+    kind: str
+    name: str
+    slug: str
+
+
 class PostOut(BaseModel):
     id: uuid.UUID
     body: str
@@ -64,6 +72,7 @@ class PostOut(BaseModel):
     created_at: datetime
     edited_at: datetime | None
     author: UserCard
+    source: PostSource | None = None
     media: list[MediaOut]
     reaction_count: int
     comment_count: int

@@ -90,6 +90,10 @@ def can_view_content(db: Session, content: Content, viewer: User | None) -> bool
     """Decide whether a viewer may read one piece of content."""
     if content.deleted_at is not None:
         return False
+    # The container comes first: content in a deleted or closed group is gone for
+    # everyone, its author included.
+    if not _can_view_container_content(db, content, viewer):
+        return False
     author = db.get(User, content.author_id)
     if author is None:
         return False
@@ -100,11 +104,6 @@ def can_view_content(db: Session, content: Content, viewer: User | None) -> bool
     if author.status != UserStatus.ACTIVE:
         return False
     if viewer is not None and profile_service.is_blocked_between(db, viewer.id, author.id):
-        return False
-
-    # Group content is gated by the group first: a private group's post is not public
-    # because its author's profile is.
-    if not _can_view_container_content(db, content, viewer):
         return False
 
     # The author's profile gates their content: a private account's posts are not

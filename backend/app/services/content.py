@@ -37,7 +37,7 @@ from app.models.enums import (
     ReactionKind,
     UserRole,
 )
-from app.schemas.content import CommentOut, PostCreate, PostOut, PostUpdate
+from app.schemas.content import CommentOut, PostCreate, PostOut, PostSource, PostUpdate
 from app.schemas.user import MediaOut
 from app.services import audit, permissions
 from app.services import media as media_service
@@ -366,9 +366,50 @@ def _my_reactions(db: Session, viewer: User | None, target_type: str,
     return {row.target_id: row.kind for row in rows}
 
 
+def _sources(db: Session, viewer: User | None, posts: list[Post]) -> dict[uuid.UUID, PostSource | None]:
+    """The group or page a post belongs to, when the viewer may know it exists.
+
+    A personal post has no source. A group's name is attached only if the viewer can see
+    that group: attribution must never become a side channel that reveals a private
+    group's name, and it must not change who can read the post.
+    """
+    from app.models import Group
+    from app.models.enums import GroupPrivacy
+
+    container_ids = {post.content.container_id for post in posts}
+    if not container_ids:
+        return {}
+    containers = {
+        container.id: container
+        for container in db.scalars(select(ContentContainer).where(ContentContainer.id.in_(container_ids)))
+    }
+    groups = {
+        group.container_id: group
+        for group in db.scalars(select(Group).where(Group.container_id.in_(container_ids)))
+    }
+    out: dict[uuid.UUID, PostSource | None] = {}
+    for post in posts:
+        container = containers.get(post.content.container_id)
+        if container is None or container.kind == ContainerKind.USER:
+            out[post.id] = None
+            continue
+        group = groups.get(container.id)
+        if group is None or group.deleted_at is not None:
+            out[post.id] = None
+            continue
+        visible = group.privacy == GroupPrivacy.PUBLIC or (
+            viewer is not None and permissions.container_role(db, container, viewer) is not None
+        )
+        out[post.id] = (
+            PostSource(kind="group", name=group.name, slug=group.slug) if visible else None
+        )
+    return out
+
+
 def serialize_posts(db: Session, viewer: User | None, posts: list[Post]) -> list[PostOut]:
     if not posts:
         return []
+    sources = _sources(db, viewer, posts)
     content_ids = [post.content_id for post in posts]
     reaction_counts = _counts(db, "content", content_ids)
     my_reactions = _my_reactions(db, viewer, "content", content_ids)
@@ -416,6 +457,7 @@ def serialize_posts(db: Session, viewer: User | None, posts: list[Post]) -> list
                 created_at=content.created_at,
                 edited_at=post.edited_at,
                 author=profile_service.card_for(db, author, viewer) if author else None,
+                source=sources.get(post.id),
                 media=[_media_out(media) for media in media_by_post.get(post.id, [])],
                 reaction_count=reaction_counts.get(content.id, 0),
                 comment_count=comment_counts.get(content.id, 0),

@@ -233,6 +233,12 @@ export interface AuditLog {
 export type Visibility = 'public' | 'followers' | 'private';
 export type ReactionKind = 'like' | 'love' | 'haha' | 'wow' | 'sad' | 'angry';
 
+export interface PostSource {
+  kind: 'group' | 'page' | string;
+  name: string;
+  slug: string;
+}
+
 export interface Post {
   id: string;
   body: string;
@@ -243,6 +249,7 @@ export interface Post {
   created_at: string;
   edited_at: string | null;
   author: UserCard;
+  source: PostSource | null;
   media: Media[];
   reaction_count: number;
   comment_count: number;
@@ -388,6 +395,8 @@ export interface MessageOut {
 export interface ConversationOut {
   id: string;
   kind: 'direct' | 'group';
+  request_status: 'accepted' | 'requested' | 'declined';
+  requested_by: string | null;
   title: string | null;
   participants: UserCard[];
   last_message: MessageOut | null;

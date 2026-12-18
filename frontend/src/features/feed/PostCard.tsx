@@ -88,6 +88,17 @@ export function PostCard({
             </Link>
             <span className="text-xs text-muted">@{post.author.username}</span>
           </div>
+          {post.source ? (
+            <p className="mt-0.5 text-[11px] text-muted">
+              {post.source.kind === 'page' ? t('feed.inPage') : t('feed.inGroup')}{' '}
+              <Link
+                to={post.source.kind === 'page' ? `/pages/${post.source.slug}` : `/groups/${post.source.slug}`}
+                className="font-semibold text-[color:var(--primary)] hover:underline"
+              >
+                {post.source.name}
+              </Link>
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
             <time dateTime={post.created_at}>{formatDateTime(post.created_at)}</time>
             <span aria-hidden>·</span>
