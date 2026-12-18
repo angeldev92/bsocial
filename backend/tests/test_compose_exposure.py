@@ -45,3 +45,20 @@ def test_env_example_documents_the_bind_and_the_port():
     text = ENV_EXAMPLE.read_text()
     assert "WEB_BIND=127.0.0.1" in text
     assert "WEB_PORT=8080" in text
+
+
+# --------------------------------------------------------------- port and origins
+def test_compose_keeps_the_default_origin_on_the_default_port():
+    """WEB_PORT and PUBLIC_BASE_URL must agree out of the box, or links point nowhere."""
+    text = COMPOSE.read_text()
+    assert "${PUBLIC_BASE_URL:-http://localhost:8080}" in text
+    assert "${CORS_ORIGINS:-http://localhost:8080}" in text
+    assert "${WEB_PORT:-8080}" in text
+
+
+def test_the_guides_explain_a_taken_port_and_the_origin_that_goes_with_it():
+    """Changing WEB_PORT without the origin is a silent trap, so both guides say so."""
+    for name in ("LOCAL-UBUNTU.md", "تنزيل و تسطيب السيستم علي سيرفر اخر محلي.md"):
+        guide = (REPO / "docs" / name).read_text()
+        assert "already in use" in guide or "مشغول" in guide, name
+        assert "PUBLIC_BASE_URL" in guide and "CORS_ORIGINS" in guide, name

@@ -54,6 +54,32 @@ the container log instead of being delivered. Do not let anyone but you sign in 
 password they care about until the stack is behind HTTPS (a reverse proxy such as Caddy
 or nginx with a certificate) and SMTP is configured with `EMAIL_BACKEND=smtp`.
 
+### If port 8080 is already taken
+
+`docker compose up` fails with `bind: address already in use` (or `port is already
+allocated`) when something else on the machine owns 8080. Nothing is lost: the
+containers are not started, and the volumes are untouched. Move the port instead of
+stopping the other program:
+
+```bash
+WEB_BIND=127.0.0.1 WEB_PORT=8081 docker compose up -d
+```
+
+Then open <http://127.0.0.1:8081>. To keep it, write both values into `.env`, because a
+one-off `WEB_PORT` on the command line only applies to that command:
+
+```bash
+sed -i "s|^WEB_PORT=.*|WEB_PORT=8081|" .env
+sed -i "s|^PUBLIC_BASE_URL=.*|PUBLIC_BASE_URL=http://localhost:8081|" .env
+sed -i "s|^CORS_ORIGINS=.*|CORS_ORIGINS=http://localhost:8081|" .env
+docker compose up -d
+```
+
+The origin has to move with the port. `PUBLIC_BASE_URL` is what verification and
+password-reset links are built from, so leaving it on 8080 while the site runs on 8081
+sends people to a dead port. `CORS_ORIGINS` should name the address you actually open.
+The API never guesses either of them from `WEB_PORT`.
+
 ## Updating an existing checkout without losing data
 
 The database and the uploads live in the named volumes `db_data` and `media_data`.
@@ -89,6 +115,9 @@ a message to a second account. The thread header should read "Live" once the
 websocket connects.
 
 ## When the page shows 502 Bad Gateway
+
+`bind: address already in use` is a different failure: it happens before anything
+starts, and the fix is a free port (see "If port 8080 is already taken"), not the API.
 
 502 means nginx is up and the API behind it is not answering. Work through this in
 order:
