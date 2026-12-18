@@ -1,0 +1,258 @@
+"""Conversations and messages.
+
+Only participants can read or write a conversation. A block stops new messages in
+both directions, and a conversation the viewer is not part of does not exist for
+them: 404, never 403.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ForbiddenError, NotFoundError, ValidationError
+from app.models import Conversation, ConversationParticipant, MediaFile, Message, User
+from app.models.enums import ConversationKind, MediaKind, NotificationType, ParticipantRole, UserStatus
+from app.services import audit
+from app.services import notifications as notification_service
+from app.services import profiles as profile_service
+
+MAX_BODY = 4000
+MAX_PAGE = 50
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _active_participant(
+    db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID
+) -> ConversationParticipant | None:
+    return db.scalar(
+        select(ConversationParticipant).where(
+            ConversationParticipant.conversation_id == conversation_id,
+            ConversationParticipant.user_id == user_id,
+            ConversationParticipant.left_at.is_(None),
+        )
+    )
+
+
+def participant_ids(db: Session, conversation_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        db.scalars(
+            select(ConversationParticipant.user_id).where(
+                ConversationParticipant.conversation_id == conversation_id,
+                ConversationParticipant.left_at.is_(None),
+            )
+        )
+    )
+
+
+def get_conversation(db: Session, conversation_id: uuid.UUID, user: User) -> Conversation:
+    conversation = db.get(Conversation, conversation_id)
+    if conversation is None or _active_participant(db, conversation_id, user.id) is None:
+        raise NotFoundError("Conversation not found")
+    return conversation
+
+
+def direct_between(db: Session, a: uuid.UUID, b: uuid.UUID) -> Conversation | None:
+    """Find the existing direct conversation between two people, if any."""
+    mine = select(ConversationParticipant.conversation_id).where(
+        ConversationParticipant.user_id == a, ConversationParticipant.left_at.is_(None)
+    )
+    theirs = select(ConversationParticipant.conversation_id).where(
+        ConversationParticipant.user_id == b, ConversationParticipant.left_at.is_(None)
+    )
+    return db.scalar(
+        select(Conversation)
+        .where(
+            Conversation.kind == ConversationKind.DIRECT,
+            Conversation.id.in_(mine),
+            Conversation.id.in_(theirs),
+        )
+        .limit(1)
+    )
+
+
+def start_direct(db: Session, user: User, target: User) -> Conversation:
+    if target.id == user.id:
+        raise ValidationError("You cannot message yourself")
+    if target.status != UserStatus.ACTIVE:
+        raise NotFoundError("Account not found")
+    if profile_service.is_blocked_between(db, user.id, target.id):
+        raise ForbiddenError("You cannot message this account")
+    existing = direct_between(db, user.id, target.id)
+    if existing is not None:
+        return existing
+    conversation = Conversation(kind=ConversationKind.DIRECT, created_by=user.id)
+    db.add(conversation)
+    db.flush()
+    for member in (user, target):
+        db.add(
+            ConversationParticipant(
+                conversation_id=conversation.id, user_id=member.id, role=ParticipantRole.MEMBER
+            )
+        )
+    db.flush()
+    return conversation
+
+
+def create_group(db: Session, user: User, title: str, usernames: list[str]) -> Conversation:
+    cleaned = (title or "").strip()
+    if not cleaned:
+        raise ValidationError("A group needs a title")
+    members: list[User] = []
+    for username in usernames:
+        candidate = db.scalar(select(User).where(User.username == username.lower()))
+        if candidate is None or candidate.status != UserStatus.ACTIVE:
+            raise ValidationError(f"Unknown account: {username}")
+        if candidate.id == user.id:
+            continue
+        if profile_service.is_blocked_between(db, user.id, candidate.id):
+            raise ForbiddenError("You cannot add a blocked account to a group")
+        if all(member.id != candidate.id for member in members):
+            members.append(candidate)
+    conversation = Conversation(kind=ConversationKind.GROUP, title=cleaned[:120], created_by=user.id)
+    db.add(conversation)
+    db.flush()
+    db.add(
+        ConversationParticipant(conversation_id=conversation.id, user_id=user.id, role=ParticipantRole.OWNER)
+    )
+    for member in members:
+        db.add(
+            ConversationParticipant(
+                conversation_id=conversation.id, user_id=member.id, role=ParticipantRole.MEMBER
+            )
+        )
+    db.flush()
+    audit.record(
+        db,
+        action="messages.group_created",
+        actor_id=user.id,
+        target_type="conversation",
+        target_id=conversation.id,
+    )
+    return conversation
+
+
+def list_conversations(
+    db: Session, user: User, *, limit: int = 20, offset: int = 0
+) -> tuple[list[Conversation], int]:
+    mine = select(ConversationParticipant.conversation_id).where(
+        ConversationParticipant.user_id == user.id, ConversationParticipant.left_at.is_(None)
+    )
+    total = int(db.scalar(select(func.count()).select_from(Conversation).where(Conversation.id.in_(mine))) or 0)
+    rows = list(
+        db.scalars(
+            select(Conversation)
+            .where(Conversation.id.in_(mine))
+            .order_by(Conversation.last_message_at.desc().nullslast(), Conversation.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    )
+    return rows, total
+
+
+def last_message(db: Session, conversation_id: uuid.UUID) -> Message | None:
+    return db.scalar(
+        select(Message)
+        .where(Message.conversation_id == conversation_id, Message.deleted_at.is_(None))
+        .order_by(Message.created_at.desc())
+        .limit(1)
+    )
+
+
+def participant_for(
+    db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID
+) -> ConversationParticipant | None:
+    return _active_participant(db, conversation_id, user_id)
+
+
+def unread_count(db: Session, conversation_id: uuid.UUID, participant: ConversationParticipant) -> int:
+    stmt = (
+        select(func.count())
+        .select_from(Message)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.deleted_at.is_(None),
+            Message.sender_id != participant.user_id,
+        )
+    )
+    if participant.last_read_at is not None:
+        stmt = stmt.where(Message.created_at > participant.last_read_at)
+    return int(db.scalar(stmt) or 0)
+
+
+def list_messages(
+    db: Session, conversation: Conversation, *, limit: int = 30, before: datetime | None = None
+) -> list[Message]:
+    limit = max(1, min(limit, MAX_PAGE))
+    stmt = select(Message).where(Message.conversation_id == conversation.id, Message.deleted_at.is_(None))
+    if before is not None:
+        stmt = stmt.where(Message.created_at < before)
+    rows = list(db.scalars(stmt.order_by(Message.created_at.desc()).limit(limit)))
+    return list(reversed(rows))
+
+
+def send_message(
+    db: Session, user: User, conversation: Conversation, body: str, media_id: uuid.UUID | None
+) -> Message:
+    participant = _active_participant(db, conversation.id, user.id)
+    if participant is None:
+        raise NotFoundError("Conversation not found")
+    text = (body or "").strip()
+    if not text and media_id is None:
+        raise ValidationError("A message needs some text or a file")
+    if len(text) > MAX_BODY:
+        raise ValidationError(f"Messages must be {MAX_BODY} characters or fewer")
+    if media_id is not None:
+        media = db.get(MediaFile, media_id)
+        if media is None or media.deleted_at is not None or media.owner_id != user.id:
+            raise ValidationError("You can only send your own media")
+        if media.kind != MediaKind.ATTACHMENT:
+            raise ValidationError("That media cannot be sent in a message")
+
+    # A direct conversation stops working the moment either side blocks the other.
+    if conversation.kind == ConversationKind.DIRECT:
+        for other_id in participant_ids(db, conversation.id):
+            if other_id != user.id and profile_service.is_blocked_between(db, user.id, other_id):
+                raise ForbiddenError("You cannot message this account")
+
+    message = Message(conversation_id=conversation.id, sender_id=user.id, body=text, media_id=media_id)
+    db.add(message)
+    conversation.last_message_at = now()
+    participant.last_read_at = conversation.last_message_at
+    db.flush()
+
+    for other_id in participant_ids(db, conversation.id):
+        if other_id == user.id:
+            continue
+        notification_service.notify(
+            db,
+            recipient_id=other_id,
+            actor_id=user.id,
+            kind=NotificationType.MESSAGE,
+            target_type="conversation",
+            target_id=conversation.id,
+            payload={"excerpt": text[:120]},
+        )
+    return message
+
+
+def mark_read(db: Session, conversation: Conversation, user: User) -> None:
+    participant = _active_participant(db, conversation.id, user.id)
+    if participant is None:
+        raise NotFoundError("Conversation not found")
+    participant.last_read_at = now()
+    db.flush()
+
+
+def delete_message(db: Session, message: Message, user: User) -> None:
+    if message.sender_id != user.id:
+        raise NotFoundError("Message not found")
+    message.deleted_at = now()
+    db.flush()

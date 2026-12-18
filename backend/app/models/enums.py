@@ -47,6 +47,17 @@ class FollowStatus(StrEnum):
     ACCEPTED = "accepted"
 
 
+class ConversationKind(StrEnum):
+    DIRECT = "direct"
+    GROUP = "group"
+
+
+class ParticipantRole(StrEnum):
+    MEMBER = "member"
+    ADMIN = "admin"
+    OWNER = "owner"
+
+
 class NotificationType(StrEnum):
     REACTION = "reaction"
     COMMENT = "comment"
@@ -54,6 +65,7 @@ class NotificationType(StrEnum):
     FOLLOW = "follow"
     FRIEND_REQUEST = "friend_request"
     FRIEND_ACCEPTED = "friend_accepted"
+    MESSAGE = "message"
 
 
 class FriendshipStatus(StrEnum):

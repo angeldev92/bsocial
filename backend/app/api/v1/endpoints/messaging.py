@@ -1,0 +1,177 @@
+"""Conversations and messages over HTTP.
+
+The websocket layer reuses the same service functions, so every rule about who may
+read or write a conversation is enforced in one place.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from app.api.deps import CurrentUser, DbSession
+from app.core.errors import NotFoundError
+from app.models import User
+from app.models.enums import UserRole, UserStatus
+from app.schemas.common import Message as MessageResponse
+from app.schemas.messaging import (
+    ConversationCreate,
+    ConversationOut,
+    ConversationPage,
+    GroupCreate,
+    MessageCreate,
+    MessageOut,
+    MessagePage,
+)
+from app.schemas.user import MediaOut
+from app.services import auth as auth_service
+from app.services import media as media_service
+from app.services import messaging as messaging_service
+from app.services import profiles as profile_service
+
+router = APIRouter(prefix="/conversations", tags=["messages"])
+
+
+def _media(db, message) -> MediaOut | None:
+    if message.media_id is None:
+        return None
+    from app.models import MediaFile
+
+    media = db.get(MediaFile, message.media_id)
+    if media is None or media.deleted_at is not None:
+        return None
+    return MediaOut(
+        id=media.id,
+        kind=media.kind.value,
+        width=media.width,
+        height=media.height,
+        url=media_service.media_url(media) or "",
+        thumbnail_url=f"/api/v1/media/{media.id}?variant=thumb" if media.thumbnail_key else None,
+    )
+
+
+def _message_out(db, message, viewer) -> MessageOut:
+    sender = db.get(User, message.sender_id)
+    return MessageOut(
+        id=message.id,
+        conversation_id=message.conversation_id,
+        sender=profile_service.card_for(db, sender, viewer),
+        body=message.body,
+        media=_media(db, message),
+        created_at=message.created_at,
+        is_mine=viewer is not None and message.sender_id == viewer.id,
+    )
+
+
+def _conversation_out(db, conversation, viewer) -> ConversationOut:
+    participants = []
+    for user_id in messaging_service.participant_ids(db, conversation.id):
+        person = db.get(User, user_id)
+        if person is not None:
+            participants.append(profile_service.card_for(db, person, viewer))
+    participant = messaging_service.participant_for(db, conversation.id, viewer.id)
+    last = messaging_service.last_message(db, conversation.id)
+    return ConversationOut(
+        id=conversation.id,
+        kind=conversation.kind,
+        title=conversation.title,
+        participants=participants,
+        last_message=_message_out(db, last, viewer) if last else None,
+        unread=messaging_service.unread_count(db, conversation.id, participant) if participant else 0,
+        last_message_at=conversation.last_message_at,
+        created_at=conversation.created_at,
+    )
+
+
+def _target(username: str, db: DbSession, viewer: User) -> User:
+    target = auth_service.get_user_by_username(db, username)
+    if target is None:
+        raise NotFoundError("Account not found")
+    if target.status != UserStatus.ACTIVE and viewer.role not in {UserRole.ADMIN, UserRole.MODERATOR}:
+        raise NotFoundError("Account not found")
+    return target
+
+
+@router.get("", response_model=ConversationPage)
+def list_conversations(
+    db: DbSession,
+    user: CurrentUser,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+) -> ConversationPage:
+    rows, total = messaging_service.list_conversations(db, user, limit=limit, offset=offset)
+    return ConversationPage(
+        items=[_conversation_out(db, row, user) for row in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=offset + len(rows) < total,
+    )
+
+
+@router.post("", response_model=ConversationOut, status_code=201)
+def start_direct(payload: ConversationCreate, db: DbSession, user: CurrentUser) -> ConversationOut:
+    target = _target(payload.username, db, user)
+    conversation = messaging_service.start_direct(db, user, target)
+    return _conversation_out(db, conversation, user)
+
+
+@router.post("/groups", response_model=ConversationOut, status_code=201)
+def create_group(payload: GroupCreate, db: DbSession, user: CurrentUser) -> ConversationOut:
+    conversation = messaging_service.create_group(db, user, payload.title, payload.usernames)
+    return _conversation_out(db, conversation, user)
+
+
+@router.get("/{conversation_id}", response_model=ConversationOut)
+def get_conversation(conversation_id: uuid.UUID, db: DbSession, user: CurrentUser) -> ConversationOut:
+    conversation = messaging_service.get_conversation(db, conversation_id, user)
+    return _conversation_out(db, conversation, user)
+
+
+@router.get("/{conversation_id}/messages", response_model=MessagePage)
+def list_messages(
+    conversation_id: uuid.UUID,
+    db: DbSession,
+    user: CurrentUser,
+    limit: Annotated[int, Query(ge=1, le=messaging_service.MAX_PAGE)] = 30,
+    before: datetime | None = None,
+) -> MessagePage:
+    conversation = messaging_service.get_conversation(db, conversation_id, user)
+    messages = messaging_service.list_messages(db, conversation, limit=limit, before=before)
+    return MessagePage(items=[_message_out(db, item, user) for item in messages], has_more=len(messages) == limit)
+
+
+@router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201)
+def send_message(
+    conversation_id: uuid.UUID, payload: MessageCreate, db: DbSession, user: CurrentUser
+) -> MessageOut:
+    conversation = messaging_service.get_conversation(db, conversation_id, user)
+    message = messaging_service.send_message(db, user, conversation, payload.body, payload.media_id)
+    return _message_out(db, message, user)
+
+
+@router.post("/{conversation_id}/read", response_model=MessageResponse)
+def mark_read(conversation_id: uuid.UUID, db: DbSession, user: CurrentUser) -> MessageResponse:
+    conversation = messaging_service.get_conversation(db, conversation_id, user)
+    messaging_service.mark_read(db, conversation, user)
+    return MessageResponse(message="Conversation marked as read")
+
+
+@router.delete("/{conversation_id}/messages/{message_id}", response_model=MessageResponse)
+def delete_message(
+    conversation_id: uuid.UUID, message_id: uuid.UUID, db: DbSession, user: CurrentUser
+) -> MessageResponse:
+    conversation = messaging_service.get_conversation(db, conversation_id, user)
+    from app.models import Message as MessageModel
+
+    message = db.get(MessageModel, message_id)
+    if message is None or message.conversation_id != conversation.id or message.deleted_at is not None:
+        raise NotFoundError("Message not found")
+    messaging_service.delete_message(db, message, user)
+    return MessageResponse(message="Message deleted")
+
+
+__all__ = ["router"]

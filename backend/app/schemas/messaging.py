@@ -1,0 +1,59 @@
+"""Conversation and message schemas."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+from app.models.enums import ConversationKind
+from app.schemas.user import MediaOut, UserCard
+
+
+class ConversationCreate(BaseModel):
+    username: str = Field(min_length=1, max_length=40)
+
+
+class GroupCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    usernames: list[str] = Field(default_factory=list, max_length=50)
+
+
+class MessageCreate(BaseModel):
+    body: str = Field(default="", max_length=4000)
+    media_id: uuid.UUID | None = None
+
+
+class MessageOut(BaseModel):
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    sender: UserCard
+    body: str
+    media: MediaOut | None = None
+    created_at: datetime
+    is_mine: bool
+
+
+class ConversationOut(BaseModel):
+    id: uuid.UUID
+    kind: ConversationKind
+    title: str | None
+    participants: list[UserCard]
+    last_message: MessageOut | None = None
+    unread: int
+    last_message_at: datetime | None
+    created_at: datetime
+
+
+class ConversationPage(BaseModel):
+    items: list[ConversationOut]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class MessagePage(BaseModel):
+    items: list[MessageOut]
+    has_more: bool

@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
     friends,
     health,
     media,
+    messaging,
     notifications,
     stories,
     users,
@@ -25,4 +26,5 @@ api_router.include_router(content.router)
 api_router.include_router(friends.router)
 api_router.include_router(notifications.router)
 api_router.include_router(stories.router)
+api_router.include_router(messaging.router)
 api_router.include_router(admin.router)

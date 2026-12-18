@@ -14,6 +14,7 @@ from app.models.content import (
     SavedPost,
 )
 from app.models.media import MediaFile
+from app.models.messaging import Conversation, ConversationParticipant, Message
 from app.models.notifications import Notification, NotificationPreference
 from app.models.social import Block, Follow, Friendship
 from app.models.stories import Story, StoryView
@@ -22,6 +23,8 @@ from app.models.user import Profile, TwoFactorBackupCode, User, UserSettings
 __all__ = [
     "AuditLog",
     "Comment",
+    "Conversation",
+    "ConversationParticipant",
     "ContainerMember",
     "Content",
     "ContentContainer",
@@ -37,6 +40,7 @@ __all__ = [
     "Friendship",
     "LoginEvent",
     "MediaFile",
+    "Message",
     "Notification",
     "NotificationPreference",
     "Profile",
