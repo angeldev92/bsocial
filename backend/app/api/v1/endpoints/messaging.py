@@ -31,6 +31,7 @@ from app.services import auth as auth_service
 from app.services import media as media_service
 from app.services import messaging as messaging_service
 from app.services import profiles as profile_service
+from app.services import realtime
 
 router = APIRouter(prefix="/conversations", tags=["messages"])
 
@@ -145,12 +146,19 @@ def list_messages(
 
 
 @router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201)
-def send_message(
+async def send_message(
     conversation_id: uuid.UUID, payload: MessageCreate, db: DbSession, user: CurrentUser
 ) -> MessageOut:
     conversation = messaging_service.get_conversation(db, conversation_id, user)
     message = messaging_service.send_message(db, user, conversation, payload.body, payload.media_id)
-    return _message_out(db, message, user)
+    out = _message_out(db, message, user)
+    # Live delivery to anyone with the conversation open. The socket layer reuses the
+    # same service, so a message sent over HTTP and one sent over the socket are equal.
+    await realtime.manager.broadcast(
+        messaging_service.participant_ids(db, conversation.id),
+        realtime.message_event(message, sender_id=user.id),
+    )
+    return out
 
 
 @router.post("/{conversation_id}/read", response_model=MessageResponse)
