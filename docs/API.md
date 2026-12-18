@@ -168,6 +168,12 @@ directly with `uvicorn` (local development) serves it on `http://localhost:8000`
 | POST | `/conversations/groups` | yes | Create a group conversation |
 | GET | `/conversations/{id}` | yes | One conversation |
 | GET | `/conversations/{id}/messages` | yes | Messages, cursor paged |
+| POST | `/reports` | yes | Report a post, comment, account, group, page, reel or story |
+| GET | `/reports/mine` | yes | The reports you filed and where they stand |
+| GET | `/moderation/reports` | staff | The moderation queue (`status`, `target_type`, paging) |
+| GET | `/moderation/reports/summary` | staff | Queue counts by status |
+| POST | `/moderation/reports/{id}/review` | staff | Take a report into review |
+| POST | `/moderation/reports/{id}/resolve` | staff | Dismiss, remove the content, or suspend the author |
 | POST | `/pages` | yes | Create a page; the creator becomes its owner |
 | GET | `/pages` | yes | Discover pages (`q`, `category`, paging) |
 | GET | `/pages/by-slug/{slug}` | yes | One page by its address |

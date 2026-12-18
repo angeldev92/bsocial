@@ -113,6 +113,41 @@ class PageCategory(StrEnum):
     CREATOR = "creator"
 
 
+class ReportTarget(StrEnum):
+    POST = "post"
+    COMMENT = "comment"
+    USER = "user"
+    GROUP = "group"
+    PAGE = "page"
+    REEL = "reel"
+    STORY = "story"
+    MESSAGE = "message"
+
+
+class ReportReason(StrEnum):
+    SPAM = "spam"
+    HARASSMENT = "harassment"
+    HATE = "hate"
+    NUDITY = "nudity"
+    VIOLENCE = "violence"
+    SCAM = "scam"
+    IMPERSONATION = "impersonation"
+    OTHER = "other"
+
+
+class ReportStatus(StrEnum):
+    OPEN = "open"
+    REVIEWING = "reviewing"
+    RESOLVED = "resolved"
+    DISMISSED = "dismissed"
+
+
+class ModerationActionKind(StrEnum):
+    NONE = "none"
+    REMOVE_CONTENT = "remove_content"
+    SUSPEND_USER = "suspend_user"
+
+
 class ContainerKind(StrEnum):
     USER = "user"
     GROUP = "group"

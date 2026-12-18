@@ -19,6 +19,7 @@ from app.models.messaging import Conversation, ConversationParticipant, Message
 from app.models.notifications import Notification, NotificationPreference
 from app.models.pages import Page
 from app.models.reels import Reel
+from app.models.reports import ModerationAction, Report
 from app.models.social import Block, Follow, Friendship
 from app.models.stories import Story, StoryView
 from app.models.user import Profile, TwoFactorBackupCode, User, UserSettings
@@ -33,7 +34,9 @@ __all__ = [
     "ContentContainer",
     "HiddenPost",
     "Page",
+    "ModerationAction",
     "Post",
+    "Report",
     "PostMedia",
     "Reaction",
     "SavedPost",
