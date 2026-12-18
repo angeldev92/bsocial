@@ -25,6 +25,9 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bsocial}:${POSTGRES_PASSWORD:-bsocial}@db:5432/${POSTGRES_DB:-bsocial}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      # Host headers the API accepts. In production the default list rejects a
+      # server reached by its LAN IP, so a remote local server must set this.
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1}
       MEDIA_ROOT: /app/var/media
       EMAIL_BACKEND: ${EMAIL_BACKEND:-console}
       REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
