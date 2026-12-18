@@ -70,7 +70,7 @@ export const dictionaries = {
       featureThemesBody: 'Dark, light, midnight and ember, in Arabic or English with full RTL support.',
       stackTitle: 'Built on a modern stack',
       phaseNote:
-        'Phase 1 ships accounts, profiles and the design system. Posts, feed and messaging arrive in the next phases.',
+        'Accounts, profiles, posts and comments, stories, reels, groups, search, friends, notifications and live messaging are already here.',
     },
     auth: {
       signInTitle: 'Welcome back',
@@ -569,7 +569,7 @@ export const dictionaries = {
       featureThemesBody: 'داكن، فاتح، منتصف الليل، والجمر — بالعربية أو الإنجليزية مع دعم كامل للاتجاه.',
       stackTitle: 'مبنية على تقنيات حديثة',
       phaseNote:
-        'المرحلة الأولى تشمل الحسابات والملفات ونظام التصميم. المنشورات والخلاصة والرسائل في المراحل القادمة.',
+        'الحسابات والملفات والمنشورات والتعليقات والستوري والريلز والجروبات والبحث والأصدقاء والإشعارات والرسائل الحية كلها موجودة بالفعل.',
     },
     auth: {
       signInTitle: 'أهلًا بعودتك',
