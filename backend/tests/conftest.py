@@ -173,3 +173,18 @@ def png_bytes(width: int = 800, height: int = 600, colour=(120, 60, 220)) -> byt
     buffer = io.BytesIO()
     Image.new("RGB", (width, height), colour).save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+def mp4_bytes(size: int = 4096) -> bytes:
+    """A byte blob that carries a real MP4 `ftyp` box and nothing else.
+
+    The backend never decodes video, so the container signature is the contract:
+    the stored mime type must come from these bytes, not from the filename.
+    """
+    header = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+    return header + b"\x00" * max(0, size - len(header))
+
+
+def webm_bytes(size: int = 4096) -> bytes:
+    header = b"\x1a\x45\xdf\xa3"
+    return header + b"\x00" * max(0, size - len(header))

@@ -65,6 +65,12 @@ def delete_attachment(media_id: uuid.UUID, db: DbSession, user: CurrentUser) -> 
         from app.core.errors import ConflictError
 
         raise ConflictError("This file is attached to a post")
+    from app.models import Reel
+
+    if db.scalar(db.query(Reel).filter(Reel.media_id == media.id)) is not None:
+        from app.core.errors import ConflictError
+
+        raise ConflictError("This file is used in a reel")
     media_service.delete_media(db, media)
     return Message(message="File deleted")
 
@@ -96,7 +102,14 @@ def get_media(
         post = db.get(Post, link.post_id)
         allowed = post is not None and permissions.can_view_content(db, post.content, viewer)
     else:
-        allowed = owner is not None and profile_service.can_view_profile(db, owner, viewer)
+        # A reel video follows its reel, for the same reason.
+        from app.models import Reel
+
+        reel = db.scalar(db.query(Reel).filter(Reel.media_id == media.id))
+        if reel is not None:
+            allowed = permissions.can_view_content(db, reel.content, viewer)
+        else:
+            allowed = owner is not None and profile_service.can_view_profile(db, owner, viewer)
     if not allowed:
         raise NotFoundError("Media not found")
 

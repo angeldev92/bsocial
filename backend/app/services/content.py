@@ -195,10 +195,11 @@ def remove_reaction(db: Session, user: User, *, target_type: str, target_id: uui
 
 
 # ------------------------------------------------------------------------- comments
-def list_comments(db: Session, post: Post, viewer: User | None, *, limit: int = 20,
-                  cursor: str | None = None) -> tuple[list[Comment], str | None]:
+def list_content_comments(db: Session, content: Content, viewer: User | None, *, limit: int = 20,
+                          cursor: str | None = None) -> tuple[list[Comment], str | None]:
+    """Comments belong to a content row, so posts and reels share one reader."""
     limit = max(1, min(limit, MAX_PAGE))
-    stmt = select(Comment).where(Comment.content_id == post.content_id, Comment.deleted_at.is_(None))
+    stmt = select(Comment).where(Comment.content_id == content.id, Comment.deleted_at.is_(None))
     if cursor:
         created_at, row_id = decode_cursor(cursor)
         stmt = stmt.where(tuple_(Comment.created_at, Comment.id) > (created_at, row_id))
@@ -212,18 +213,29 @@ def list_comments(db: Session, post: Post, viewer: User | None, *, limit: int = 
     return rows, next_cursor
 
 
-def add_comment(db: Session, user: User, post: Post, body: str, parent_id: uuid.UUID | None) -> Comment:
-    permissions.require(db, user, permissions.Capability.COMMENT, content=post.content)
+def list_comments(db: Session, post: Post, viewer: User | None, *, limit: int = 20,
+                  cursor: str | None = None) -> tuple[list[Comment], str | None]:
+    return list_content_comments(db, post.content, viewer, limit=limit, cursor=cursor)
+
+
+def add_content_comment(db: Session, user: User, content: Content, body: str, parent_id: uuid.UUID | None,
+                        *, target_type: str, target_id: uuid.UUID) -> Comment:
+    """Add a comment to any content row (a post or a reel)."""
+    permissions.require(db, user, permissions.Capability.COMMENT, content=content)
     if parent_id is not None:
         parent = db.get(Comment, parent_id)
-        if parent is None or parent.content_id != post.content_id or parent.deleted_at is not None:
+        if parent is None or parent.content_id != content.id or parent.deleted_at is not None:
             raise ValidationError("You can only reply to a comment on this post")
-    comment = Comment(content_id=post.content_id, author_id=user.id, body=body, parent_id=parent_id)
+    comment = Comment(content_id=content.id, author_id=user.id, body=body, parent_id=parent_id)
     db.add(comment)
     db.flush()
     audit.record(db, action="content.comment_created", actor_id=user.id, target_type="comment", target_id=comment.id)
-    _notify_comment(db, user, post, comment, parent_id)
+    _notify_comment(db, user, content, comment, parent_id, target_type=target_type, target_id=target_id)
     return comment
+
+
+def add_comment(db: Session, user: User, post: Post, body: str, parent_id: uuid.UUID | None) -> Comment:
+    return add_content_comment(db, user, post.content, body, parent_id, target_type="post", target_id=post.id)
 
 
 def get_comment(db: Session, comment_id: uuid.UUID, viewer: User | None) -> Comment:
@@ -495,17 +507,18 @@ def _notify_reaction(db: Session, user: User, target_type: str, target_id: uuid.
         )
 
 
-def _notify_comment(db: Session, user: User, post: Post, comment: Comment, parent_id: uuid.UUID | None) -> None:
+def _notify_comment(db: Session, user: User, content: Content, comment: Comment, parent_id: uuid.UUID | None,
+                    *, target_type: str, target_id: uuid.UUID) -> None:
     from app.models.enums import NotificationType
     from app.services import notifications as notification_service
 
     notification_service.notify(
         db,
-        recipient_id=post.content.author_id,
+        recipient_id=content.author_id,
         actor_id=user.id,
         kind=NotificationType.COMMENT,
-        target_type="post",
-        target_id=post.id,
+        target_type=target_type,
+        target_id=target_id,
         payload={"excerpt": comment.body[:120]},
     )
     if parent_id is not None:
