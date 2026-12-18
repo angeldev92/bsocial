@@ -9,6 +9,10 @@ import type {
   ConversationPage,
   FeedPage,
   FollowRequest,
+  Group,
+  GroupJoinRequest,
+  GroupMemberPage,
+  GroupPage,
   FriendRequest,
   FriendRequests,
   LoginEvent,
@@ -24,6 +28,8 @@ import type {
   Post,
   ReactionKind,
   ReactionSummary,
+  GroupRole,
+  GroupPrivacy,
   Reel,
   ReelPage,
   PublicUser,
@@ -284,6 +290,46 @@ export const api = {
     save: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'POST' }),
     unsave: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'DELETE' }),
     hide: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/hide`, { method: 'POST' }),
+  },
+  groups: {
+    list: (params: { q?: string; limit?: number; offset?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.q) search.set('q', params.q);
+      if (params.limit) search.set('limit', String(params.limit));
+      if (params.offset) search.set('offset', String(params.offset));
+      return rawRequest<GroupPage>(`/groups?${search.toString()}`);
+    },
+    create: (input: {
+      name: string;
+      slug?: string | null;
+      description?: string | null;
+      rules?: string | null;
+      privacy?: GroupPrivacy;
+    }) => rawRequest<Group>('/groups', { method: 'POST', body: input }),
+    get: (id: string) => rawRequest<Group>(`/groups/${id}`),
+    bySlug: (slug: string) => rawRequest<Group>(`/groups/by-slug/${slug}`),
+    update: (id: string, input: { name?: string; description?: string | null; rules?: string | null; privacy?: GroupPrivacy }) =>
+      rawRequest<Group>(`/groups/${id}`, { method: 'PATCH', body: input }),
+    remove: (id: string) => rawRequest<{ message: string }>(`/groups/${id}`, { method: 'DELETE' }),
+    join: (id: string, message?: string | null) =>
+      rawRequest<{ status: string; group: Group; request_id: string | null }>(`/groups/${id}/join`, {
+        method: 'POST',
+        body: { message: message ?? null },
+      }),
+    leave: (id: string) => rawRequest<{ message: string }>(`/groups/${id}/join`, { method: 'DELETE' }),
+    requests: (id: string) => rawRequest<GroupJoinRequest[]>(`/groups/${id}/requests`),
+    approve: (id: string, requestId: string) =>
+      rawRequest<{ message: string }>(`/groups/${id}/requests/${requestId}/approve`, { method: 'POST' }),
+    decline: (id: string, requestId: string) =>
+      rawRequest<{ message: string }>(`/groups/${id}/requests/${requestId}/decline`, { method: 'POST' }),
+    members: (id: string) => rawRequest<GroupMemberPage>(`/groups/${id}/members`),
+    setRole: (id: string, userId: string, role: GroupRole) =>
+      rawRequest<{ message: string }>(`/groups/${id}/members/${userId}`, { method: 'PATCH', body: { role } }),
+    kick: (id: string, userId: string) =>
+      rawRequest<{ message: string }>(`/groups/${id}/members/${userId}`, { method: 'DELETE' }),
+    posts: (id: string) => rawRequest<FeedPage>(`/groups/${id}/posts`),
+    createPost: (id: string, input: { body: string; media_ids?: string[] }) =>
+      rawRequest<FeedPage>(`/groups/${id}/posts`, { method: 'POST', body: input }),
   },
   friends: {
     list: (limit = 20, offset = 0) => rawRequest<Page<UserCard>>(`/friends?limit=${limit}&offset=${offset}`),

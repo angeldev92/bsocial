@@ -13,6 +13,7 @@ import { FriendsPage } from '@/features/friends/FriendsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { MessagesPage } from '@/features/messages/MessagesPage';
 import { ReelsPage } from '@/features/reels/ReelsPage';
+import { GroupDetailPage, GroupsPage } from '@/features/groups/GroupsPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage';
@@ -57,6 +58,26 @@ export function App() {
           <ProtectedRoute>
             <AppShell>
               <MessagesPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/groups"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <GroupsPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/groups/:slug"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <GroupDetailPage />
             </AppShell>
           </ProtectedRoute>
         }

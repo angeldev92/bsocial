@@ -80,6 +80,49 @@ export interface PublicUser extends UserCard {
   joined_at: string;
 }
 
+export type GroupPrivacy = 'public' | 'private';
+export type GroupRole = 'owner' | 'admin' | 'moderator' | 'member';
+
+export interface Group {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  rules: string | null;
+  privacy: GroupPrivacy;
+  created_at: string;
+  member_count: number;
+  my_role: GroupRole | null;
+  is_member: boolean;
+  can_manage: boolean;
+}
+
+export interface GroupPage {
+  items: Group[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface GroupMember {
+  user: UserCard;
+  role: GroupRole;
+  joined_at: string;
+}
+
+export interface GroupMemberPage {
+  items: GroupMember[];
+  total: number;
+}
+
+export interface GroupJoinRequest {
+  id: string;
+  status: 'pending' | 'approved' | 'declined';
+  message: string | null;
+  created_at: string;
+  user: UserCard;
+}
+
 export interface Page<T> {
   items: T[];
   total: number;

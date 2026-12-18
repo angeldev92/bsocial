@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Clapperboard, Compass, Home, LogOut, MessageSquare, Palette, Settings, Shield, User as UserIcon, Users } from 'lucide-react';
+import { Clapperboard, Compass, Globe2, Home, LogOut, MessageSquare, Palette, Settings, Shield, User as UserIcon, Users } from 'lucide-react';
 import { Brand } from './Brand';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { Avatar } from '@/components/ui/Avatar';
@@ -26,6 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { to: '/home', label: t('nav.home'), icon: <Home className="h-5 w-5" /> },
     { to: '/discover', label: t('nav.discover'), icon: <Compass className="h-5 w-5" /> },
     { to: '/reels', label: t('nav.reels'), icon: <Clapperboard className="h-5 w-5" /> },
+    { to: '/groups', label: t('nav.groups'), icon: <Globe2 className="h-5 w-5" /> },
     { to: '/friends', label: t('nav.friends'), icon: <Users className="h-5 w-5" /> },
     { to: '/messages', label: t('nav.messages'), icon: <MessageSquare className="h-5 w-5" /> },
     { to: user ? `/u/${user.username}` : '/login', label: t('nav.profile'), icon: <UserIcon className="h-5 w-5" /> },
