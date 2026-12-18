@@ -19,7 +19,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       proxy: {
-        '/api': { target: proxyTarget, changeOrigin: true },
+        // ws: true so the messages socket upgrades through the dev proxy.
+        '/api': { target: proxyTarget, changeOrigin: true, ws: true },
       },
     },
     test: {

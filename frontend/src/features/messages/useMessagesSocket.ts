@@ -34,9 +34,20 @@ export function useMessagesSocket(onEvent: (event: SocketEvent) => void, enabled
     // first render; wait for `enabled` to flip once the viewer is authenticated.
     const token = getAccessToken();
     if (!token) return;
-    const base = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
-    const url = `${base.replace(/^http/, 'ws')}/api/v1/ws/messages?token=${encodeURIComponent(token)}`;
-    const socket = new WebSocket(url);
+    // WebSocket needs an absolute URL: same-origin when no API base is configured
+    // (Docker/nginx), otherwise the configured host with the http scheme swapped.
+    const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
+    const origin = configured
+      ? configured.replace(/^http/, 'ws')
+      : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`;
+    const url = `${origin.replace(/\/$/, '')}/api/v1/ws/messages?token=${encodeURIComponent(token)}`;
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      setConnected(false);
+      return;
+    }
     socketRef.current = socket;
 
     socket.onopen = () => setConnected(true);
