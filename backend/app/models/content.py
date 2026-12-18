@@ -122,7 +122,9 @@ class Post(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     location: Mapped[str | None] = mapped_column(String(120))
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    content: Mapped[Content] = relationship()
+    # A post is never read without its envelope (author, container, visibility), so the
+    # join is part of the read instead of one extra query per row.
+    content: Mapped[Content] = relationship(lazy="joined")
     media: Mapped[list[PostMedia]] = relationship(
         back_populates="post", cascade="all, delete-orphan", order_by="PostMedia.position"
     )

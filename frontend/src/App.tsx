@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
@@ -7,27 +8,53 @@ import { RegisterPage } from '@/features/auth/RegisterPage';
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
-import { HomePage } from '@/features/home/HomePage';
-import { DiscoverPage } from '@/features/people/DiscoverPage';
-import { FriendsPage } from '@/features/friends/FriendsPage';
-import { NotificationsPage } from '@/features/notifications/NotificationsPage';
-import { MessagesPage } from '@/features/messages/MessagesPage';
-import { ReelsPage } from '@/features/reels/ReelsPage';
-import { SearchPage } from '@/features/search/SearchPage';
-import { GroupDetailPage, GroupsPage } from '@/features/groups/GroupsPage';
-import { JoinGroupPage } from '@/features/groups/JoinGroupPage';
-import { PageDetailPage, PagesPage } from '@/features/pages/PagesPage';
-import { ModerationPage } from '@/features/moderation/ModerationPage';
-import { ProfilePage } from '@/features/profile/ProfilePage';
-import { SettingsLayout } from '@/features/settings/SettingsLayout';
-import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage';
-import { AccountSettingsPage } from '@/features/settings/AccountSettingsPage';
-import { AppearanceSettingsPage } from '@/features/settings/AppearanceSettingsPage';
-import { AdminPage } from '@/features/admin/AdminPage';
 import { NotFoundPage } from '@/features/NotFoundPage';
+
+// Every screen after sign-in is its own chunk: the first paint carries the shell and the
+// landing page, not the feed, the editor, the dashboard and every settings form.
+const HomePage = lazy(() => import('@/features/home/HomePage').then((m) => ({ default: m.HomePage })));
+const DiscoverPage = lazy(() => import('@/features/people/DiscoverPage').then((m) => ({ default: m.DiscoverPage })));
+const FriendsPage = lazy(() => import('@/features/friends/FriendsPage').then((m) => ({ default: m.FriendsPage })));
+const NotificationsPage = lazy(() =>
+  import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
+const MessagesPage = lazy(() => import('@/features/messages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
+const ReelsPage = lazy(() => import('@/features/reels/ReelsPage').then((m) => ({ default: m.ReelsPage })));
+const SearchPage = lazy(() => import('@/features/search/SearchPage').then((m) => ({ default: m.SearchPage })));
+const GroupsPage = lazy(() => import('@/features/groups/GroupsPage').then((m) => ({ default: m.GroupsPage })));
+const GroupDetailPage = lazy(() =>
+  import('@/features/groups/GroupsPage').then((m) => ({ default: m.GroupDetailPage })),
+);
+const JoinGroupPage = lazy(() => import('@/features/groups/JoinGroupPage').then((m) => ({ default: m.JoinGroupPage })));
+const PagesPage = lazy(() => import('@/features/pages/PagesPage').then((m) => ({ default: m.PagesPage })));
+const PageDetailPage = lazy(() => import('@/features/pages/PagesPage').then((m) => ({ default: m.PageDetailPage })));
+const ModerationPage = lazy(() =>
+  import('@/features/moderation/ModerationPage').then((m) => ({ default: m.ModerationPage })),
+);
+const ProfilePage = lazy(() => import('@/features/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const SettingsLayout = lazy(() =>
+  import('@/features/settings/SettingsLayout').then((m) => ({ default: m.SettingsLayout })),
+);
+const ProfileSettingsPage = lazy(() =>
+  import('@/features/settings/ProfileSettingsPage').then((m) => ({ default: m.ProfileSettingsPage })),
+);
+const AccountSettingsPage = lazy(() =>
+  import('@/features/settings/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage })),
+);
+const AppearanceSettingsPage = lazy(() =>
+  import('@/features/settings/AppearanceSettingsPage').then((m) => ({ default: m.AppearanceSettingsPage })),
+);
+const AdminPage = lazy(() => import('@/features/admin/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 export function App() {
   return (
+    <Suspense
+      fallback={
+        <div className="grid min-h-[60vh] place-items-center text-sm text-muted" role="status">
+          Loading…
+        </div>
+      }
+    >
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
@@ -200,5 +227,6 @@ export function App() {
       />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    </Suspense>
   );
 }

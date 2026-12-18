@@ -73,3 +73,6 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npm run build
+      - name: Bundle budget
+        working-directory: frontend
+        run: npm run check:bundle

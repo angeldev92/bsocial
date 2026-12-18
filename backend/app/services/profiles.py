@@ -120,25 +120,71 @@ def following_count(db: Session, user_id: uuid.UUID) -> int:
     )
 
 
+def cards_for(db: Session, viewer: User | None, users: list[User]) -> dict[uuid.UUID, UserCard]:
+    """Build author cards for a page of rows with a fixed number of queries.
+
+    A feed, a comment thread and a search page all need the same five facts per author.
+    Asking per row is the classic N+1; this asks once for the whole page.
+    """
+    if not users:
+        return {}
+    avatar_ids = {user.profile.avatar_media_id for user in users if user.profile.avatar_media_id}
+    avatars: dict[uuid.UUID, MediaFile] = {}
+    if avatar_ids:
+        avatars = {
+            media.id: media for media in db.scalars(select(MediaFile).where(MediaFile.id.in_(avatar_ids)))
+        }
+    following: set[uuid.UUID] = set()
+    follows_you: set[uuid.UUID] = set()
+    if viewer is not None:
+        others = [user.id for user in users if user.id != viewer.id]
+        if others:
+            following = set(
+                db.scalars(
+                    select(Follow.following_id).where(
+                        Follow.follower_id == viewer.id, Follow.following_id.in_(others)
+                    )
+                )
+            )
+            follows_you = set(
+                db.scalars(
+                    select(Follow.follower_id).where(
+                        Follow.follower_id.in_(others), Follow.following_id == viewer.id
+                    )
+                )
+            )
+    return {
+        user.id: UserCard(
+            id=user.id,
+            username=user.username,
+            display_name=user.profile.display_name,
+            avatar_url=media_service.media_url(avatars.get(user.profile.avatar_media_id)),
+            is_following=user.id in following,
+            follows_you=user.id in follows_you,
+            is_private=user.profile.visibility == ProfileVisibility.PRIVATE,
+        )
+        for user in users
+    }
+
+
 def card_for(db: Session, user: User, viewer: User | None) -> UserCard:
-    avatar = db.get(MediaFile, user.profile.avatar_media_id) if user.profile.avatar_media_id else None
-    following = False
-    follows_you = False
-    if viewer is not None and viewer.id != user.id:
-        following = _follow_row(db, viewer.id, user.id) is not None
-        follows_you = _follow_row(db, user.id, viewer.id) is not None
-    return UserCard(
-        id=user.id,
-        username=user.username,
-        display_name=user.profile.display_name,
-        avatar_url=media_service.media_url(avatar),
-        is_following=following,
-        follows_you=follows_you,
-        is_private=user.profile.visibility == ProfileVisibility.PRIVATE,
-    )
+    return cards_for(db, viewer, [user])[user.id]
 
 
-def can_view_profile(db: Session, target: User, viewer: User | None) -> bool:
+def _is_blocked(db: Session, ctx, a: uuid.UUID, b: uuid.UUID) -> bool:
+    if ctx is not None:
+        return ctx.is_blocked(a, b)
+    return is_blocked_between(db, a, b)
+
+
+def _follow_status(db: Session, ctx, follower_id: uuid.UUID, following_id: uuid.UUID) -> FollowStatus | None:
+    if ctx is not None:
+        return ctx.follow_status(follower_id, following_id)
+    row = _follow_row(db, follower_id, following_id)
+    return row.status if row is not None else None
+
+
+def can_view_profile(db: Session, target: User, viewer: User | None, ctx=None) -> bool:
     """The single place that decides whether a viewer may see a profile.
 
     Deny by default: an account that is not active does not exist for anyone but an
@@ -151,14 +197,13 @@ def can_view_profile(db: Session, target: User, viewer: User | None) -> bool:
         return True
     if target.status != UserStatus.ACTIVE:
         return False
-    if viewer is not None and is_blocked_between(db, viewer.id, target.id):
+    if viewer is not None and _is_blocked(db, ctx, viewer.id, target.id):
         return False
     if target.profile.visibility == ProfileVisibility.PUBLIC:
         return True
     if viewer is None:
         return False
-    row = _follow_row(db, viewer.id, target.id)
-    return row is not None and row.status == FollowStatus.ACCEPTED
+    return _follow_status(db, ctx, viewer.id, target.id) == FollowStatus.ACCEPTED
 
 
 def media_visibility_for(user: User) -> MediaVisibility:

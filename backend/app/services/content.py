@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import and_, func, or_, select, tuple_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.models import (
@@ -183,9 +183,10 @@ def feed(db: Session, viewer: User, *, scope: str = "following", limit: int = 20
     stmt = stmt.order_by(Content.created_at.desc(), Content.id.desc()).limit(limit * 4)
     candidates = list(db.scalars(stmt))
 
+    ctx = permissions.ViewerContext(db, viewer, [post.content for post in candidates])
     visible: list[Post] = []
     for post in candidates:
-        if permissions.can_view_content(db, post.content, viewer):
+        if permissions.can_view_content(db, post.content, viewer, ctx):
             visible.append(post)
         if len(visible) >= limit:
             break
@@ -466,14 +467,23 @@ def serialize_posts(db: Session, viewer: User | None, posts: list[Post]) -> list
         )
     )
     media_by_post: dict[uuid.UUID, list[MediaFile]] = {}
+    media_ids = {row.media_id for row in media_rows}
+    media_files = {
+        media.id: media
+        for media in db.scalars(select(MediaFile).where(MediaFile.id.in_(media_ids)))
+    } if media_ids else {}
     for row in media_rows:
-        media = db.get(MediaFile, row.media_id)
+        media = media_files.get(row.media_id)
         if media is not None and media.deleted_at is None:
             media_by_post.setdefault(row.post_id, []).append(media)
 
+    ctx = permissions.ViewerContext(db, viewer, [post.content for post in posts])
+    authors = {post.content.author_id: ctx.author(post.content.author_id) for post in posts}
+    cards = profile_service.cards_for(db, viewer, [author for author in authors.values() if author is not None])
+
     out: list[PostOut] = []
     for post in posts:
-        author = db.get(User, post.content.author_id)
+        author = authors.get(post.content.author_id)
         content = post.content
         out.append(
             PostOut(
@@ -485,15 +495,19 @@ def serialize_posts(db: Session, viewer: User | None, posts: list[Post]) -> list
                 visibility=content.visibility,
                 created_at=content.created_at,
                 edited_at=post.edited_at,
-                author=profile_service.card_for(db, author, viewer) if author else None,
+                author=cards.get(author.id) if author else None,
                 source=sources.get(post.id),
                 media=[_media_out(media) for media in media_by_post.get(post.id, [])],
                 reaction_count=reaction_counts.get(content.id, 0),
                 comment_count=comment_counts.get(content.id, 0),
                 my_reaction=my_reactions.get(content.id),
                 saved=content.id in saved_ids,
-                can_edit=permissions.can(db, viewer, permissions.Capability.EDIT, content=content),
-                can_delete=permissions.can(db, viewer, permissions.Capability.DELETE, content=content),
+                can_edit=permissions.can(
+                    db, viewer, permissions.Capability.EDIT, content=content, ctx=ctx
+                ),
+                can_delete=permissions.can(
+                    db, viewer, permissions.Capability.DELETE, content=content, ctx=ctx
+                ),
             )
         )
     return out
@@ -505,9 +519,17 @@ def serialize_comments(db: Session, viewer: User | None, comments: list[Comment]
     ids = [comment.id for comment in comments]
     reaction_counts = _counts(db, "comment", ids)
     my_reactions = _my_reactions(db, viewer, "comment", ids)
+    author_ids = {comment.author_id for comment in comments}
+    authors = {
+        author.id: author
+        for author in db.scalars(
+            select(User).options(selectinload(User.profile)).where(User.id.in_(author_ids))
+        )
+    }
+    cards = profile_service.cards_for(db, viewer, list(authors.values()))
     out: list[CommentOut] = []
     for comment in comments:
-        author = db.get(User, comment.author_id)
+        author = authors.get(comment.author_id)
         is_staff = bool(viewer and viewer.role in {UserRole.ADMIN, UserRole.MODERATOR})
         owns = bool(viewer and comment.author_id == viewer.id)
         out.append(
@@ -518,7 +540,7 @@ def serialize_comments(db: Session, viewer: User | None, comments: list[Comment]
                 body=comment.body,
                 created_at=comment.created_at,
                 edited_at=comment.edited_at,
-                author=profile_service.card_for(db, author, viewer) if author else None,
+                author=cards.get(author.id) if author else None,
                 reaction_count=reaction_counts.get(comment.id, 0),
                 my_reaction=my_reactions.get(comment.id),
                 can_edit=owns or is_staff,
