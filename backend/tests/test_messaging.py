@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.conftest import auth_headers, png_bytes, register_user
+from tests.conftest import auth_headers, befriend, png_bytes, register_user
 
 
 def _direct(client, account, username: str):
@@ -49,6 +49,7 @@ def test_starting_a_direct_twice_reuses_the_same_conversation(client, user, seco
 
 
 def test_unread_count_and_mark_read(client, user, second_user):
+    befriend(client, user, second_user)
     conversation = _direct(client, user, second_user["user"]["username"]).json()
     _send(client, user, conversation["id"], "one")
     _send(client, user, conversation["id"], "two")

@@ -33,6 +33,7 @@ const post: Post = {
   visibility: 'public',
   created_at: new Date('2026-12-18T10:00:00Z').toISOString(),
   edited_at: null,
+  source: null,
   author: {
     id: 'u1',
     username: 'nadia',

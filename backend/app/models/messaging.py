@@ -9,7 +9,7 @@ from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstrai
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
-from app.models.enums import ConversationKind, ParticipantRole
+from app.models.enums import ConversationKind, MessageRequestStatus, ParticipantRole
 from app.models.user import enum_column
 
 
@@ -26,6 +26,15 @@ class Conversation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A direct thread between non-friends starts as a request: the recipient decides.
+    request_status: Mapped[MessageRequestStatus] = mapped_column(
+        enum_column(MessageRequestStatus, "message_request_status"),
+        default=MessageRequestStatus.ACCEPTED,
+        nullable=False,
+    )
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
 
 
 class ConversationParticipant(Base, UUIDPrimaryKeyMixin, TimestampMixin):

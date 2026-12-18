@@ -168,6 +168,9 @@ directly with `uvicorn` (local development) serves it on `http://localhost:8000`
 | POST | `/conversations/groups` | yes | Create a group conversation |
 | GET | `/conversations/{id}` | yes | One conversation |
 | GET | `/conversations/{id}/messages` | yes | Messages, cursor paged |
+| GET | `/conversations/requests` | yes | Pending message requests (`direction=incoming` default, or `outgoing`) |
+| POST | `/conversations/{id}/accept` | yes | Recipient accepts a request; the thread becomes an ordinary chat |
+| POST | `/conversations/{id}/decline` | yes | Recipient declines; the thread is gone for both sides |
 | POST | `/conversations/{id}/read` | yes | Mark read |
 | DELETE | `/conversations/{id}/messages/{mid}` | yes | Delete your message |
 | WS | `/realtime` | yes | Live messages, typing, presence and read receipts |

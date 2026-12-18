@@ -7,7 +7,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.models.enums import ConversationKind
+from app.models.enums import ConversationKind, MessageRequestStatus
 from app.schemas.user import MediaOut, UserCard
 
 
@@ -42,6 +42,8 @@ class ConversationOut(BaseModel):
     participants: list[UserCard]
     last_message: MessageOut | None = None
     unread: int
+    request_status: MessageRequestStatus
+    requested_by: uuid.UUID | None = None
     last_message_at: datetime | None
     created_at: datetime
 

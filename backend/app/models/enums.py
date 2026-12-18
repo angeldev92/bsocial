@@ -52,6 +52,12 @@ class ConversationKind(StrEnum):
     GROUP = "group"
 
 
+class MessageRequestStatus(StrEnum):
+    ACCEPTED = "accepted"
+    REQUESTED = "requested"
+    DECLINED = "declined"
+
+
 class ParticipantRole(StrEnum):
     MEMBER = "member"
     ADMIN = "admin"

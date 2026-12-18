@@ -383,6 +383,10 @@ export const api = {
         body: { body, media_id: mediaId ?? null },
       }),
     markRead: (id: string) => rawRequest<{ message: string }>(`/conversations/${id}/read`, { method: 'POST' }),
+    requests: (direction: 'incoming' | 'outgoing' = 'incoming', limit = 20) =>
+      rawRequest<ConversationPage>(`/conversations/requests?direction=${direction}&limit=${limit}`),
+    accept: (id: string) => rawRequest<ConversationOut>(`/conversations/${id}/accept`, { method: 'POST' }),
+    decline: (id: string) => rawRequest<{ message: string }>(`/conversations/${id}/decline`, { method: 'POST' }),
     removeMessage: (id: string, messageId: string) =>
       rawRequest<{ message: string }>(`/conversations/${id}/messages/${messageId}`, { method: 'DELETE' }),
   },

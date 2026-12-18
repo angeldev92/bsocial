@@ -128,6 +128,23 @@ def register_user(client, *, email: str | None = None, username: str | None = No
     return body
 
 
+def befriend(client, a: dict, b: dict) -> None:
+    """Make two accounts friends through the real request/accept endpoints."""
+    sent = client.post(
+        "/api/v1/friends/requests",
+        json={"username": b["user"]["username"]},
+        headers=auth_headers(a["access_token"]),
+    )
+    assert sent.status_code in (200, 201), sent.text
+    requests = client.get("/api/v1/friends/requests", headers=auth_headers(b["access_token"])).json()
+    incoming = requests.get("incoming", requests) if isinstance(requests, dict) else requests
+    request_id = incoming[0]["id"]
+    accepted = client.post(
+        f"/api/v1/friends/requests/{request_id}/accept", headers=auth_headers(b["access_token"])
+    )
+    assert accepted.status_code == 200, accepted.text
+
+
 def auth_headers(token: str) -> dict[str, str]:
     return {"authorization": f"Bearer {token}", "user-agent": USER_AGENT}
 

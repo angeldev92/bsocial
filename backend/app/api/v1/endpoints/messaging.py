@@ -82,6 +82,8 @@ def _conversation_out(db, conversation, viewer) -> ConversationOut:
         participants=participants,
         last_message=_message_out(db, last, viewer) if last else None,
         unread=messaging_service.unread_count(db, conversation.id, participant) if participant else 0,
+        request_status=conversation.request_status,
+        requested_by=conversation.requested_by,
         last_message_at=conversation.last_message_at,
         created_at=conversation.created_at,
     )
@@ -118,6 +120,38 @@ def start_direct(payload: ConversationCreate, db: DbSession, user: CurrentUser) 
     target = _target(payload.username, db, user)
     conversation = messaging_service.start_direct(db, user, target)
     return _conversation_out(db, conversation, user)
+
+
+@router.get("/requests", response_model=ConversationPage)
+def list_requests(
+    db: DbSession,
+    user: CurrentUser,
+    direction: Annotated[str, Query(pattern="^(incoming|outgoing)$")] = "incoming",
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ConversationPage:
+    rows, total = messaging_service.list_requests(db, user, direction=direction, limit=limit, offset=offset)
+    return ConversationPage(
+        items=[_conversation_out(db, row, user) for row in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=offset + len(rows) < total,
+    )
+
+
+@router.post("/{conversation_id}/accept", response_model=ConversationOut)
+def accept_request(conversation_id: uuid.UUID, db: DbSession, user: CurrentUser) -> ConversationOut:
+    conversation = messaging_service.get_conversation(db, conversation_id, user)
+    messaging_service.decide_request(db, conversation, user, accept=True)
+    return _conversation_out(db, conversation, user)
+
+
+@router.post("/{conversation_id}/decline", response_model=MessageResponse)
+def decline_request(conversation_id: uuid.UUID, db: DbSession, user: CurrentUser) -> MessageResponse:
+    conversation = messaging_service.get_conversation(db, conversation_id, user)
+    messaging_service.decide_request(db, conversation, user, accept=False)
+    return MessageResponse(message="Request declined")
 
 
 @router.post("/groups", response_model=ConversationOut, status_code=201)

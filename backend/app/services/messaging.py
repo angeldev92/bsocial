@@ -13,10 +13,18 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import ForbiddenError, NotFoundError, ValidationError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.models import Conversation, ConversationParticipant, MediaFile, Message, User
-from app.models.enums import ConversationKind, MediaKind, NotificationType, ParticipantRole, UserStatus
+from app.models.enums import (
+    ConversationKind,
+    MediaKind,
+    MessageRequestStatus,
+    NotificationType,
+    ParticipantRole,
+    UserStatus,
+)
 from app.services import audit
+from app.services import friends as friend_service
 from app.services import notifications as notification_service
 from app.services import profiles as profile_service
 
@@ -55,6 +63,9 @@ def get_conversation(db: Session, conversation_id: uuid.UUID, user: User) -> Con
     conversation = db.get(Conversation, conversation_id)
     if conversation is None or _active_participant(db, conversation_id, user.id) is None:
         raise NotFoundError("Conversation not found")
+    # A declined request is gone for both sides; it never becomes a thread.
+    if conversation.request_status == MessageRequestStatus.DECLINED:
+        raise NotFoundError("Conversation not found")
     return conversation
 
 
@@ -78,6 +89,11 @@ def direct_between(db: Session, a: uuid.UUID, b: uuid.UUID) -> Conversation | No
 
 
 def start_direct(db: Session, user: User, target: User) -> Conversation:
+    """Friends open a conversation; anyone else can only ask.
+
+    A request is a conversation that has not been accepted yet: it carries one message,
+    it is not in the recipient's inbox, and it can be accepted or declined once.
+    """
     if target.id == user.id:
         raise ValidationError("You cannot message yourself")
     if target.status != UserStatus.ACTIVE:
@@ -86,8 +102,19 @@ def start_direct(db: Session, user: User, target: User) -> Conversation:
         raise ForbiddenError("You cannot message this account")
     existing = direct_between(db, user.id, target.id)
     if existing is not None:
+        if existing.request_status == MessageRequestStatus.DECLINED:
+            raise ConflictError("That request was declined")
+        if existing.request_status == MessageRequestStatus.REQUESTED and existing.requested_by != user.id:
+            raise ConflictError("That person has already asked to message you")
         return existing
-    conversation = Conversation(kind=ConversationKind.DIRECT, created_by=user.id)
+
+    friends = friend_service.are_friends(db, user.id, target.id)
+    conversation = Conversation(
+        kind=ConversationKind.DIRECT,
+        created_by=user.id,
+        request_status=MessageRequestStatus.ACCEPTED if friends else MessageRequestStatus.REQUESTED,
+        requested_by=None if friends else user.id,
+    )
     db.add(conversation)
     db.flush()
     for member in (user, target):
@@ -142,7 +169,10 @@ def list_conversations(
     db: Session, user: User, *, limit: int = 20, offset: int = 0
 ) -> tuple[list[Conversation], int]:
     mine = select(ConversationParticipant.conversation_id).where(
-        ConversationParticipant.user_id == user.id, ConversationParticipant.left_at.is_(None)
+        ConversationParticipant.user_id == user.id,
+        ConversationParticipant.left_at.is_(None),
+        # a pending or declined request is not part of the ordinary inbox
+        Conversation.request_status == MessageRequestStatus.ACCEPTED,
     )
     total = int(db.scalar(select(func.count()).select_from(Conversation).where(Conversation.id.in_(mine))) or 0)
     rows = list(
@@ -155,6 +185,49 @@ def list_conversations(
         )
     )
     return rows, total
+
+
+def list_requests(
+    db: Session, user: User, *, direction: str = "incoming", limit: int = 20, offset: int = 0
+) -> tuple[list[Conversation], int]:
+    """Pending requests: the ones waiting on this user, or the ones this user sent."""
+    if direction not in {"incoming", "outgoing"}:
+        raise ValidationError("Unknown request direction")
+    mine = select(ConversationParticipant.conversation_id).where(
+        ConversationParticipant.user_id == user.id, ConversationParticipant.left_at.is_(None)
+    )
+    stmt = select(Conversation).where(
+        Conversation.id.in_(mine),
+        Conversation.request_status == MessageRequestStatus.REQUESTED,
+    )
+    if direction == "incoming":
+        stmt = stmt.where(Conversation.requested_by != user.id)
+    else:
+        stmt = stmt.where(Conversation.requested_by == user.id)
+    total = int(db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+    rows = list(db.scalars(stmt.order_by(Conversation.created_at.desc()).limit(limit).offset(offset)))
+    return rows, total
+
+
+def decide_request(db: Session, conversation: Conversation, user: User, *, accept: bool) -> Conversation:
+    if conversation.request_status != MessageRequestStatus.REQUESTED:
+        raise NotFoundError("Message request not found")
+    if conversation.requested_by == user.id:
+        raise ForbiddenError("Only the person who received the request can decide")
+    if _active_participant(db, conversation.id, user.id) is None:
+        raise NotFoundError("Message request not found")
+    conversation.request_status = (
+        MessageRequestStatus.ACCEPTED if accept else MessageRequestStatus.DECLINED
+    )
+    db.flush()
+    audit.record(
+        db,
+        action="messages.request_accepted" if accept else "messages.request_declined",
+        actor_id=user.id,
+        target_type="conversation",
+        target_id=conversation.id,
+    )
+    return conversation
 
 
 def last_message(db: Session, conversation_id: uuid.UUID) -> Message | None:
@@ -204,6 +277,14 @@ def send_message(
     participant = _active_participant(db, conversation.id, user.id)
     if participant is None:
         raise NotFoundError("Conversation not found")
+    if conversation.request_status == MessageRequestStatus.DECLINED:
+        raise ForbiddenError("That request was declined")
+    if conversation.request_status == MessageRequestStatus.REQUESTED:
+        if conversation.requested_by != user.id:
+            raise ForbiddenError("Accept the request before replying")
+        if db.scalar(select(func.count()).select_from(Message).where(Message.conversation_id == conversation.id)):
+            raise ConflictError("Wait for an answer before sending again")
+
     text = (body or "").strip()
     if not text and media_id is None:
         raise ValidationError("A message needs some text or a file")

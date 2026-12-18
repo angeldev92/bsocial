@@ -10,6 +10,10 @@ const listMock = vi.fn();
 const messagesMock = vi.fn();
 const sendMock = vi.fn();
 const markReadMock = vi.fn();
+const requestsMock = vi.fn();
+const sentMock = vi.fn();
+const acceptMock = vi.fn();
+const declineMock = vi.fn();
 
 vi.mock('@/features/auth/AuthProvider', () => ({
   useAuth: () => ({
@@ -26,6 +30,10 @@ vi.mock('@/lib/api', () => ({
       messages: () => messagesMock(),
       send: (...args: unknown[]) => sendMock(...args),
       markRead: (...args: unknown[]) => markReadMock(...args),
+      requests: (direction: 'incoming' | 'outgoing' = 'incoming') =>
+        direction === 'outgoing' ? sentMock() : requestsMock(),
+      accept: (...args: unknown[]) => acceptMock(...args),
+      decline: (...args: unknown[]) => declineMock(...args),
     },
   },
 }));
@@ -62,6 +70,8 @@ describe('messages page', () => {
         {
           id: 'c1',
           kind: 'direct',
+          request_status: 'accepted',
+          requested_by: null,
           title: null,
           participants: [other],
           last_message: null,
@@ -91,6 +101,16 @@ describe('messages page', () => {
     });
     sendMock.mockReset().mockResolvedValue({});
     markReadMock.mockReset().mockResolvedValue({ message: 'ok' });
+    requestsMock.mockReset().mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 20,
+      offset: 0,
+      has_more: false,
+    });
+    sentMock.mockReset().mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0, has_more: false });
+    acceptMock.mockReset().mockResolvedValue({});
+    declineMock.mockReset().mockResolvedValue({ message: 'Request declined' });
   });
 
   it('lists the conversation and opens its messages', async () => {
@@ -98,6 +118,96 @@ describe('messages page', () => {
     await screen.findAllByText('Omar Fathy');
     expect(await screen.findByText('first message')).toBeInTheDocument();
     await waitFor(() => expect(markReadMock).toHaveBeenCalledWith('c1'));
+  });
+
+  it('shows a pending request with accept and decline, and accepts it', async () => {
+    requestsMock.mockResolvedValue({
+      items: [
+        {
+          id: 'r1',
+          kind: 'direct',
+          request_status: 'requested',
+          requested_by: 'u3',
+          title: null,
+          participants: [
+            {
+              id: 'u3',
+              username: 'stranger',
+              display_name: 'Stranger Person',
+              avatar_url: null,
+              is_following: false,
+              follows_you: false,
+              is_private: false,
+            },
+          ],
+          last_message: null,
+          unread: 0,
+          last_message_at: new Date().toISOString(),
+          created_at: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+      has_more: false,
+    });
+    wrap();
+    expect(await screen.findByText(/Requests · 1/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /^accept$/i })[0]);
+    await waitFor(() => expect(acceptMock).toHaveBeenCalledWith('r1'));
+  });
+
+  it('lists a sent request as waiting, with no accept button of its own', async () => {
+    sentMock.mockResolvedValue({
+      items: [
+        {
+          id: 'r3',
+          kind: 'direct',
+          request_status: 'requested',
+          requested_by: 'me',
+          title: null,
+          participants: [other],
+          last_message: null,
+          unread: 0,
+          last_message_at: new Date().toISOString(),
+          created_at: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+      has_more: false,
+    });
+    wrap();
+    expect(await screen.findByText(/Sent requests · 1/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^accept$/i })).not.toBeInTheDocument();
+  });
+
+  it('keeps the composer closed for the recipient of a request', async () => {
+    listMock.mockResolvedValue({
+      items: [
+        {
+          id: 'r2',
+          kind: 'direct',
+          request_status: 'requested',
+          requested_by: 'u3',
+          title: null,
+          participants: [other],
+          last_message: null,
+          unread: 0,
+          last_message_at: new Date().toISOString(),
+          created_at: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+      limit: 30,
+      offset: 0,
+      has_more: false,
+    });
+    wrap();
+    await screen.findByText('first message');
+    expect(screen.getByPlaceholderText(/accept it to reply/i)).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^send$/i })).toBeDisabled();
   });
 
   it('sends the draft over the API', async () => {
