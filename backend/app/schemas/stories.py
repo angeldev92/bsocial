@@ -1,0 +1,48 @@
+"""Story schemas."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+from app.schemas.user import MediaOut, UserCard
+
+
+class StoryCreate(BaseModel):
+    body: str | None = Field(default=None, max_length=500)
+    background: str | None = Field(default=None, max_length=40)
+    media_id: uuid.UUID | None = None
+
+
+class StoryOut(BaseModel):
+    id: uuid.UUID
+    body: str | None
+    background: str | None
+    media: MediaOut | None
+    created_at: datetime
+    expires_at: datetime
+    seen: bool
+    view_count: int
+    is_mine: bool
+
+
+class StoryTrayItem(BaseModel):
+    author: UserCard
+    stories: list[StoryOut]
+    all_seen: bool
+
+
+class StoryTray(BaseModel):
+    items: list[StoryTrayItem]
+
+
+class StoryViewerOut(BaseModel):
+    user: UserCard
+    viewed_at: datetime
+
+
+class StoryViewers(BaseModel):
+    total: int
+    items: list[StoryViewerOut]

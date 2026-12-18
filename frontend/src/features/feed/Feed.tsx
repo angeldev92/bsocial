@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/features/auth/AuthProvider';
 import type { Post } from '@/lib/types';
+import { Stories } from '@/features/stories/Stories';
 import { Composer } from './Composer';
 import { PostCard } from './PostCard';
 
@@ -36,6 +37,7 @@ export function Feed() {
 
   return (
     <section className="space-y-4">
+      <Stories />
       <Composer avatarUrl={user.avatar_url} displayName={user.display_name} onCreated={refresh} />
 
       <div className="flex gap-1 rounded-xl bg-surface-2 p-1" role="tablist">

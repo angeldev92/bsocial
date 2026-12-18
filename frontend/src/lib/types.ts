@@ -255,3 +255,26 @@ export interface NotificationPreference {
   in_app: boolean;
   email: boolean;
 }
+
+export interface Story {
+  id: string;
+  body: string | null;
+  background: string | null;
+  media: Media | null;
+  created_at: string;
+  expires_at: string;
+  seen: boolean;
+  view_count: number;
+  is_mine: boolean;
+}
+
+export interface StoryTrayItem {
+  author: UserCard;
+  stories: Story[];
+  all_seen: boolean;
+}
+
+export interface StoryViewer {
+  user: UserCard;
+  viewed_at: string;
+}

@@ -22,6 +22,9 @@ import type {
   ReactionSummary,
   PublicUser,
   Session,
+  Story,
+  StoryTrayItem,
+  StoryViewer,
   Settings,
   UserCard,
   Visibility,
@@ -286,6 +289,15 @@ export const api = {
     accept: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/accept`, { method: 'POST' }),
     decline: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/decline`, { method: 'POST' }),
     remove: (username: string) => rawRequest<{ message: string }>(`/friends/${username}`, { method: 'DELETE' }),
+  },
+  stories: {
+    tray: () => rawRequest<{ items: StoryTrayItem[] }>('/stories'),
+    create: (input: { body?: string; background?: string | null; media_id?: string | null }) =>
+      rawRequest<Story>('/stories', { method: 'POST', body: input }),
+    get: (id: string) => rawRequest<Story>(`/stories/${id}`),
+    view: (id: string) => rawRequest<{ message: string }>(`/stories/${id}/view`, { method: 'POST' }),
+    viewers: (id: string) => rawRequest<{ total: number; items: StoryViewer[] }>(`/stories/${id}/viewers`),
+    remove: (id: string) => rawRequest<{ message: string }>(`/stories/${id}`, { method: 'DELETE' }),
   },
   notifications: {
     list: (params: { limit?: number; offset?: number; unread?: boolean } = {}) => {

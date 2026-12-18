@@ -16,6 +16,7 @@ from app.models.content import (
 from app.models.media import MediaFile
 from app.models.notifications import Notification, NotificationPreference
 from app.models.social import Block, Follow, Friendship
+from app.models.stories import Story, StoryView
 from app.models.user import Profile, TwoFactorBackupCode, User, UserSettings
 
 __all__ = [
@@ -41,6 +42,8 @@ __all__ = [
     "Profile",
     "RefreshToken",
     "Session",
+    "Story",
+    "StoryView",
     "TwoFactorBackupCode",
     "User",
     "UserSettings",
