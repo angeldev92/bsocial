@@ -1,0 +1,463 @@
+"""Posts, feed, reactions and comments.
+
+Visibility is never decided here: every read and write asks
+`app.services.permissions`. This module only moves data around.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import func, or_, select, tuple_
+from sqlalchemy.orm import Session
+
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from app.models import (
+    Comment,
+    Content,
+    Follow,
+    HiddenPost,
+    MediaFile,
+    Post,
+    PostMedia,
+    Reaction,
+    SavedPost,
+    User,
+)
+from app.models.enums import AudienceVisibility, ContentType, FollowStatus, MediaKind, ReactionKind, UserRole
+from app.schemas.content import CommentOut, PostCreate, PostOut, PostUpdate
+from app.schemas.user import MediaOut
+from app.services import audit, permissions
+from app.services import media as media_service
+from app.services import profiles as profile_service
+
+MAX_PAGE = 30
+
+
+# --------------------------------------------------------------------------- cursors
+def encode_cursor(created_at: datetime, row_id: uuid.UUID) -> str:
+    raw = f"{created_at.isoformat()}|{row_id}"
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        raw = base64.urlsafe_b64decode(padded).decode()
+        timestamp, row_id = raw.split("|", 1)
+        return datetime.fromisoformat(timestamp), uuid.UUID(row_id)
+    except (ValueError, binascii.Error, UnicodeDecodeError) as exc:
+        raise ValidationError("Invalid pagination cursor") from exc
+
+
+# ----------------------------------------------------------------------------- posts
+def create_post(db: Session, author: User, payload: PostCreate) -> Post:
+    container = permissions.user_container(db, author)
+    permissions.require(db, author, permissions.Capability.CREATE, container=container)
+
+    media_rows: list[MediaFile] = []
+    for media_id in payload.media_ids:
+        media = db.get(MediaFile, media_id)
+        if media is None or media.deleted_at is not None or media.owner_id != author.id:
+            raise ValidationError("You can only attach your own media")
+        if media.kind != MediaKind.ATTACHMENT:
+            raise ValidationError("That media cannot be attached to a post")
+        media_rows.append(media)
+
+    content = Content(
+        container_id=container.id,
+        author_id=author.id,
+        visibility=payload.visibility,
+        content_type=ContentType.POST,
+    )
+    db.add(content)
+    db.flush()
+
+    post = Post(
+        content_id=content.id,
+        body=payload.body,
+        background=payload.background,
+        link_url=payload.link_url,
+        location=payload.location,
+    )
+    db.add(post)
+    db.flush()
+
+    for position, media in enumerate(media_rows):
+        db.add(PostMedia(post_id=post.id, media_id=media.id, position=position))
+    db.flush()
+    audit.record(db, action="content.post_created", actor_id=author.id, target_type="post", target_id=post.id)
+    return post
+
+
+def get_post(db: Session, post_id: uuid.UUID, viewer: User | None) -> Post:
+    post = db.get(Post, post_id)
+    if post is None:
+        raise NotFoundError("Post not found")
+    if not permissions.can_view_content(db, post.content, viewer):
+        raise NotFoundError("Post not found")
+    return post
+
+
+def update_post(db: Session, user: User, post: Post, payload: PostUpdate) -> Post:
+    permissions.require(db, user, permissions.Capability.EDIT, content=post.content)
+    fields = payload.model_dump(exclude_unset=True)
+    for field, value in fields.items():
+        if field == "visibility":
+            post.content.visibility = value
+        else:
+            setattr(post, field, value)
+    if fields:
+        post.edited_at = datetime.now(timezone.utc)
+        audit.record(db, action="content.post_edited", actor_id=user.id, target_type="post", target_id=post.id,
+                     metadata={"fields": sorted(fields)})
+    db.flush()
+    return post
+
+
+def delete_post(db: Session, user: User, post: Post) -> None:
+    permissions.require(db, user, permissions.Capability.DELETE, content=post.content)
+    post.content.deleted_at = datetime.now(timezone.utc)
+    db.flush()
+    audit.record(db, action="content.post_deleted", actor_id=user.id, target_type="post", target_id=post.id)
+
+
+# ------------------------------------------------------------------------------ feed
+def feed(db: Session, viewer: User, *, scope: str = "following", limit: int = 20,
+         cursor: str | None = None) -> tuple[list[Post], str | None]:
+    limit = max(1, min(limit, MAX_PAGE))
+    stmt = select(Post).join(Content, Post.content_id == Content.id).where(Content.deleted_at.is_(None))
+
+    if scope == "following":
+        followed = select(Follow.following_id).where(
+            Follow.follower_id == viewer.id, Follow.status == FollowStatus.ACCEPTED
+        )
+        stmt = stmt.where(or_(Content.author_id == viewer.id, Content.author_id.in_(followed)))
+    elif scope == "discover":
+        stmt = stmt.where(Content.visibility == AudienceVisibility.PUBLIC)
+    else:
+        raise ValidationError("Unknown feed scope")
+
+    hidden = select(HiddenPost.content_id).where(HiddenPost.user_id == viewer.id)
+    stmt = stmt.where(Content.id.notin_(hidden))
+
+    if cursor:
+        created_at, row_id = decode_cursor(cursor)
+        stmt = stmt.where(tuple_(Content.created_at, Content.id) < (created_at, row_id))
+
+    stmt = stmt.order_by(Content.created_at.desc(), Content.id.desc()).limit(limit * 4)
+    candidates = list(db.scalars(stmt))
+
+    visible: list[Post] = []
+    for post in candidates:
+        if permissions.can_view_content(db, post.content, viewer):
+            visible.append(post)
+        if len(visible) >= limit:
+            break
+
+    next_cursor = None
+    if len(visible) == limit:
+        last = visible[-1].content
+        next_cursor = encode_cursor(last.created_at, last.id)
+    return visible, next_cursor
+
+
+# ------------------------------------------------------------------------ reactions
+def set_reaction(db: Session, user: User, *, target_type: str, target_id: uuid.UUID,
+                 kind: ReactionKind, content: Content) -> None:
+    permissions.require(db, user, permissions.Capability.COMMENT, content=content)
+    existing = db.scalar(
+        select(Reaction).where(
+            Reaction.user_id == user.id, Reaction.target_type == target_type, Reaction.target_id == target_id
+        )
+    )
+    if existing is None:
+        db.add(Reaction(user_id=user.id, target_type=target_type, target_id=target_id, kind=kind))
+    else:
+        existing.kind = kind
+    db.flush()
+
+
+def remove_reaction(db: Session, user: User, *, target_type: str, target_id: uuid.UUID) -> None:
+    existing = db.scalar(
+        select(Reaction).where(
+            Reaction.user_id == user.id, Reaction.target_type == target_type, Reaction.target_id == target_id
+        )
+    )
+    if existing is None:
+        raise NotFoundError("You have not reacted to that")
+    db.delete(existing)
+    db.flush()
+
+
+# ------------------------------------------------------------------------- comments
+def list_comments(db: Session, post: Post, viewer: User | None, *, limit: int = 20,
+                  cursor: str | None = None) -> tuple[list[Comment], str | None]:
+    limit = max(1, min(limit, MAX_PAGE))
+    stmt = select(Comment).where(Comment.content_id == post.content_id, Comment.deleted_at.is_(None))
+    if cursor:
+        created_at, row_id = decode_cursor(cursor)
+        stmt = stmt.where(tuple_(Comment.created_at, Comment.id) > (created_at, row_id))
+    stmt = stmt.order_by(Comment.created_at.asc(), Comment.id.asc()).limit(limit + 1)
+    rows = list(db.scalars(stmt))
+    next_cursor = None
+    if len(rows) > limit:
+        rows = rows[:limit]
+        last = rows[-1]
+        next_cursor = encode_cursor(last.created_at, last.id)
+    return rows, next_cursor
+
+
+def add_comment(db: Session, user: User, post: Post, body: str, parent_id: uuid.UUID | None) -> Comment:
+    permissions.require(db, user, permissions.Capability.COMMENT, content=post.content)
+    if parent_id is not None:
+        parent = db.get(Comment, parent_id)
+        if parent is None or parent.content_id != post.content_id or parent.deleted_at is not None:
+            raise ValidationError("You can only reply to a comment on this post")
+    comment = Comment(content_id=post.content_id, author_id=user.id, body=body, parent_id=parent_id)
+    db.add(comment)
+    db.flush()
+    audit.record(db, action="content.comment_created", actor_id=user.id, target_type="comment", target_id=comment.id)
+    return comment
+
+
+def get_comment(db: Session, comment_id: uuid.UUID, viewer: User | None) -> Comment:
+    comment = db.get(Comment, comment_id)
+    if comment is None or comment.deleted_at is not None:
+        raise NotFoundError("Comment not found")
+    content = db.get(Content, comment.content_id)
+    if content is None or not permissions.can_view_content(db, content, viewer):
+        raise NotFoundError("Comment not found")
+    return comment
+
+
+def update_comment(db: Session, user: User, comment: Comment, body: str) -> Comment:
+    if comment.author_id != user.id and user.role not in {UserRole.ADMIN, UserRole.MODERATOR}:
+        raise ForbiddenError("You can only edit your own comments")
+    comment.body = body
+    comment.edited_at = datetime.now(timezone.utc)
+    db.flush()
+    return comment
+
+
+def delete_comment(db: Session, user: User, comment: Comment) -> None:
+    content = db.get(Content, comment.content_id)
+    allowed = (
+        comment.author_id == user.id
+        or user.role in {UserRole.ADMIN, UserRole.MODERATOR}
+        or (content is not None and permissions.can(db, user, permissions.Capability.MODERATE, content=content))
+    )
+    if not allowed:
+        raise ForbiddenError("You can only delete your own comments")
+    comment.deleted_at = datetime.now(timezone.utc)
+    db.flush()
+
+
+# ---------------------------------------------------------------- saved and hidden
+def save_post(db: Session, user: User, post: Post) -> None:
+    if not permissions.can_view_content(db, post.content, user):
+        raise NotFoundError("Post not found")
+    existing = db.scalar(
+        select(SavedPost).where(SavedPost.user_id == user.id, SavedPost.content_id == post.content_id)
+    )
+    if existing is not None:
+        raise ConflictError("Post already saved")
+    db.add(SavedPost(user_id=user.id, content_id=post.content_id))
+    db.flush()
+
+
+def unsave_post(db: Session, user: User, post: Post) -> None:
+    existing = db.scalar(
+        select(SavedPost).where(SavedPost.user_id == user.id, SavedPost.content_id == post.content_id)
+    )
+    if existing is None:
+        raise NotFoundError("Post is not saved")
+    db.delete(existing)
+    db.flush()
+
+
+def hide_post(db: Session, user: User, post: Post, reason: str | None = None) -> None:
+    if not permissions.can_view_content(db, post.content, user):
+        raise NotFoundError("Post not found")
+    existing = db.scalar(
+        select(HiddenPost).where(HiddenPost.user_id == user.id, HiddenPost.content_id == post.content_id)
+    )
+    if existing is None:
+        db.add(HiddenPost(user_id=user.id, content_id=post.content_id, reason=reason))
+    db.flush()
+
+
+def saved_posts(db: Session, user: User, *, limit: int = 20) -> list[Post]:
+    stmt = (
+        select(Post)
+        .join(SavedPost, SavedPost.content_id == Post.content_id)
+        .join(Content, Content.id == Post.content_id)
+        .where(SavedPost.user_id == user.id, Content.deleted_at.is_(None))
+        .order_by(SavedPost.created_at.desc())
+        .limit(limit)
+    )
+    return [post for post in db.scalars(stmt) if permissions.can_view_content(db, post.content, user)]
+
+
+# -------------------------------------------------------------------- serialisation
+def _media_out(media: MediaFile) -> MediaOut:
+    return MediaOut(
+        id=media.id,
+        kind=media.kind.value,
+        width=media.width,
+        height=media.height,
+        url=media_service.media_url(media) or "",
+        thumbnail_url=f"/api/v1/media/{media.id}?variant=thumb",
+    )
+
+
+def _counts(db: Session, target_type: str, ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(Reaction.target_id, func.count())
+        .where(Reaction.target_type == target_type, Reaction.target_id.in_(ids))
+        .group_by(Reaction.target_id)
+    ).all()
+    return {row[0]: int(row[1]) for row in rows}
+
+
+def _my_reactions(db: Session, viewer: User | None, target_type: str,
+                  ids: list[uuid.UUID]) -> dict[uuid.UUID, ReactionKind]:
+    if viewer is None or not ids:
+        return {}
+    rows = db.scalars(
+        select(Reaction).where(
+            Reaction.user_id == viewer.id, Reaction.target_type == target_type, Reaction.target_id.in_(ids)
+        )
+    )
+    return {row.target_id: row.kind for row in rows}
+
+
+def serialize_posts(db: Session, viewer: User | None, posts: list[Post]) -> list[PostOut]:
+    if not posts:
+        return []
+    content_ids = [post.content_id for post in posts]
+    reaction_counts = _counts(db, "content", content_ids)
+    my_reactions = _my_reactions(db, viewer, "content", content_ids)
+    comment_rows = db.execute(
+        select(Comment.content_id, func.count())
+        .where(Comment.content_id.in_(content_ids), Comment.deleted_at.is_(None))
+        .group_by(Comment.content_id)
+    ).all()
+    comment_counts = {row[0]: int(row[1]) for row in comment_rows}
+    saved_ids: set[uuid.UUID] = set()
+    if viewer is not None:
+        saved_ids = set(
+            db.scalars(
+                select(SavedPost.content_id).where(
+                    SavedPost.user_id == viewer.id, SavedPost.content_id.in_(content_ids)
+                )
+            )
+        )
+
+    media_rows = list(
+        db.scalars(
+            select(PostMedia)
+            .where(PostMedia.post_id.in_([post.id for post in posts]))
+            .order_by(PostMedia.position)
+        )
+    )
+    media_by_post: dict[uuid.UUID, list[MediaFile]] = {}
+    for row in media_rows:
+        media = db.get(MediaFile, row.media_id)
+        if media is not None and media.deleted_at is None:
+            media_by_post.setdefault(row.post_id, []).append(media)
+
+    out: list[PostOut] = []
+    for post in posts:
+        author = db.get(User, post.content.author_id)
+        content = post.content
+        out.append(
+            PostOut(
+                id=post.id,
+                body=post.body,
+                background=post.background,
+                link_url=post.link_url,
+                location=post.location,
+                visibility=content.visibility,
+                created_at=content.created_at,
+                edited_at=post.edited_at,
+                author=profile_service.card_for(db, author, viewer) if author else None,
+                media=[_media_out(media) for media in media_by_post.get(post.id, [])],
+                reaction_count=reaction_counts.get(content.id, 0),
+                comment_count=comment_counts.get(content.id, 0),
+                my_reaction=my_reactions.get(content.id),
+                saved=content.id in saved_ids,
+                can_edit=permissions.can(db, viewer, permissions.Capability.EDIT, content=content),
+                can_delete=permissions.can(db, viewer, permissions.Capability.DELETE, content=content),
+            )
+        )
+    return out
+
+
+def serialize_comments(db: Session, viewer: User | None, comments: list[Comment]) -> list[CommentOut]:
+    if not comments:
+        return []
+    ids = [comment.id for comment in comments]
+    reaction_counts = _counts(db, "comment", ids)
+    my_reactions = _my_reactions(db, viewer, "comment", ids)
+    out: list[CommentOut] = []
+    for comment in comments:
+        author = db.get(User, comment.author_id)
+        is_staff = bool(viewer and viewer.role in {UserRole.ADMIN, UserRole.MODERATOR})
+        owns = bool(viewer and comment.author_id == viewer.id)
+        out.append(
+            CommentOut(
+                id=comment.id,
+                content_id=comment.content_id,
+                parent_id=comment.parent_id,
+                body=comment.body,
+                created_at=comment.created_at,
+                edited_at=comment.edited_at,
+                author=profile_service.card_for(db, author, viewer) if author else None,
+                reaction_count=reaction_counts.get(comment.id, 0),
+                my_reaction=my_reactions.get(comment.id),
+                can_edit=owns or is_staff,
+                can_delete=owns or is_staff,
+            )
+        )
+    return out
+
+
+def posts_by_author(db: Session, author: User, viewer: User | None, *, limit: int = 20) -> list[Post]:
+    stmt = (
+        select(Post)
+        .join(Content, Post.content_id == Content.id)
+        .where(Content.author_id == author.id, Content.deleted_at.is_(None))
+        .order_by(Content.created_at.desc())
+        .limit(limit * 4)
+    )
+    visible = [
+        post for post in db.scalars(stmt) if permissions.can_view_content(db, post.content, viewer)
+    ]
+    return visible[:limit]
+
+
+def content_of_comment(db: Session, comment: Comment) -> Content:
+    content = db.get(Content, comment.content_id)
+    if content is None:
+        raise NotFoundError("Comment not found")
+    return content
+
+
+def reaction_summary(db: Session, viewer: User | None, *, target_type: str, target_id: uuid.UUID) -> dict:
+    count = db.scalar(
+        select(func.count()).where(Reaction.target_type == target_type, Reaction.target_id == target_id)
+    )
+    mine = None
+    if viewer is not None:
+        mine = db.scalar(
+            select(Reaction.kind).where(
+                Reaction.user_id == viewer.id, Reaction.target_type == target_type, Reaction.target_id == target_id
+            )
+        )
+    return {"reaction_count": int(count or 0), "my_reaction": mine}

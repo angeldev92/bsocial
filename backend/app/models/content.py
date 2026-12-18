@@ -1,0 +1,214 @@
+"""Content containers, the shared content envelope, posts, reactions and comments.
+
+A container owns content. Phase 2 creates one container per user; groups and pages
+reuse the same table in phase 4, which is why nothing here mentions a specific owner
+type beyond the container kind.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.enums import AudienceVisibility, ContainerKind, ContainerRole, ContentType, ReactionKind
+from app.models.user import enum_column
+
+JsonType = JSON().with_variant(JSONB(), "postgresql")
+
+
+class ContentContainer(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Something content can belong to: a user profile today, a group or page later."""
+
+    __tablename__ = "content_containers"
+
+    kind: Mapped[ContainerKind] = mapped_column(enum_column(ContainerKind, "container_kind"), nullable=False)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(80))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("kind", "owner_id", name="uq_content_containers_kind_owner"),
+        Index("ix_content_containers_owner", "owner_id"),
+    )
+
+
+class ContainerMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Who may act inside a container, and with what role."""
+
+    __tablename__ = "container_members"
+
+    container_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("content_containers.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[ContainerRole] = mapped_column(
+        enum_column(ContainerRole, "container_role"), default=ContainerRole.MEMBER, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("container_id", "user_id", name="uq_container_members_container_user"),
+        Index("ix_container_members_user", "user_id"),
+    )
+
+
+class Content(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """The shared envelope: everything a feed or a permission check needs."""
+
+    __tablename__ = "content"
+
+    container_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("content_containers.id", ondelete="CASCADE"), nullable=False
+    )
+    author_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    content_type: Mapped[ContentType] = mapped_column(
+        enum_column(ContentType, "content_type"), default=ContentType.POST, nullable=False
+    )
+    visibility: Mapped[AudienceVisibility] = mapped_column(
+        enum_column(AudienceVisibility, "content_visibility"),
+        default=AudienceVisibility.PUBLIC,
+        nullable=False,
+    )
+    stream_channel: Mapped[str] = mapped_column(String(20), default="feed", nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_content_container_created", "container_id", "created_at"),
+        Index("ix_content_author_created", "author_id", "created_at"),
+        Index("ix_content_feed", "stream_channel", "created_at"),
+    )
+
+
+class Post(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "posts"
+
+    content_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("content.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    background: Mapped[str | None] = mapped_column(String(40))
+    link_url: Mapped[str | None] = mapped_column(String(500))
+    location: Mapped[str | None] = mapped_column(String(120))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    content: Mapped[Content] = relationship()
+    media: Mapped[list[PostMedia]] = relationship(
+        back_populates="post", cascade="all, delete-orphan", order_by="PostMedia.position"
+    )
+
+    __table_args__ = (CheckConstraint("length(body) > 0", name="post_body_not_empty"),)
+
+
+class PostMedia(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "post_media"
+
+    post_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("posts.id", ondelete="CASCADE"), nullable=False
+    )
+    media_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("media_files.id", ondelete="CASCADE"), nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    post: Mapped[Post] = relationship(back_populates="media")
+
+    __table_args__ = (UniqueConstraint("post_id", "media_id", name="uq_post_media_post_media"),)
+
+
+class Reaction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """One reaction per user per target; targets are content or comments."""
+
+    __tablename__ = "reactions"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    target_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    target_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    kind: Mapped[ReactionKind] = mapped_column(
+        enum_column(ReactionKind, "reaction_kind"), default=ReactionKind.LIKE, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "target_type", "target_id", name="uq_reactions_user_target"),
+        Index("ix_reactions_target", "target_type", "target_id"),
+    )
+
+
+class Comment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "comments"
+
+    content_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("content.id", ondelete="CASCADE"), nullable=False
+    )
+    author_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("comments.id", ondelete="CASCADE")
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_comments_content_created", "content_id", "created_at"),
+        Index("ix_comments_parent", "parent_id"),
+        CheckConstraint("length(body) > 0", name="comment_body_not_empty"),
+    )
+
+
+class SavedPost(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "saved_posts"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    content_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("content.id", ondelete="CASCADE"), nullable=False
+    )
+
+    __table_args__ = (UniqueConstraint("user_id", "content_id", name="uq_saved_posts_user_content"),)
+
+
+class HiddenPost(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """A post the viewer asked not to see in their feed again."""
+
+    __tablename__ = "hidden_posts"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    content_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("content.id", ondelete="CASCADE"), nullable=False
+    )
+    reason: Mapped[str | None] = mapped_column(String(80))
+
+    __table_args__ = (UniqueConstraint("user_id", "content_id", name="uq_hidden_posts_user_content"),)
+
+
+def content_metadata(payload: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Small helper kept for future structured content metadata."""
+    return payload

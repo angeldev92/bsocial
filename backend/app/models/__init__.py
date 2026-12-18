@@ -2,12 +2,32 @@
 
 from app.models.audit import AuditLog, EmailOutbox
 from app.models.auth import EmailToken, LoginEvent, RefreshToken, Session
+from app.models.content import (
+    Comment,
+    ContainerMember,
+    Content,
+    ContentContainer,
+    HiddenPost,
+    Post,
+    PostMedia,
+    Reaction,
+    SavedPost,
+)
 from app.models.media import MediaFile
 from app.models.social import Block, Follow
 from app.models.user import Profile, TwoFactorBackupCode, User, UserSettings
 
 __all__ = [
     "AuditLog",
+    "Comment",
+    "ContainerMember",
+    "Content",
+    "ContentContainer",
+    "HiddenPost",
+    "Post",
+    "PostMedia",
+    "Reaction",
+    "SavedPost",
     "Block",
     "EmailOutbox",
     "EmailToken",

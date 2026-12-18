@@ -63,6 +63,34 @@ class MediaVisibility(StrEnum):
     PRIVATE = "private"
 
 
+class ContainerKind(StrEnum):
+    USER = "user"
+    GROUP = "group"
+    PAGE = "page"
+
+
+class ContainerRole(StrEnum):
+    OWNER = "owner"
+    ADMIN = "admin"
+    MODERATOR = "moderator"
+    MEMBER = "member"
+
+
+class ContentType(StrEnum):
+    POST = "post"
+    STORY = "story"
+    REEL = "reel"
+
+
+class ReactionKind(StrEnum):
+    LIKE = "like"
+    LOVE = "love"
+    HAHA = "haha"
+    WOW = "wow"
+    SAD = "sad"
+    ANGRY = "angry"
+
+
 class ThemeName(StrEnum):
     BSOCIAL_DARK = "bsocial-dark"
     BSOCIAL_LIGHT = "bsocial-light"

@@ -1,0 +1,124 @@
+"""Post, comment and feed schemas."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.models.enums import AudienceVisibility, ReactionKind
+from app.schemas.user import MediaOut, UserCard
+
+
+class PostCreate(BaseModel):
+    body: str = Field(min_length=1, max_length=5000)
+    visibility: AudienceVisibility = AudienceVisibility.PUBLIC
+    background: str | None = Field(default=None, max_length=40)
+    link_url: str | None = Field(default=None, max_length=500)
+    location: str | None = Field(default=None, max_length=120)
+    media_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
+
+    @field_validator("body")
+    @classmethod
+    def _clean_body(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("A post needs some text")
+        return cleaned
+
+    @field_validator("link_url")
+    @classmethod
+    def _http_only(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("Links must start with http:// or https://")
+        return value
+
+
+class PostUpdate(BaseModel):
+    body: str | None = Field(default=None, min_length=1, max_length=5000)
+    visibility: AudienceVisibility | None = None
+    link_url: str | None = Field(default=None, max_length=500)
+    location: str | None = Field(default=None, max_length=120)
+
+    @field_validator("body")
+    @classmethod
+    def _clean_body(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("A post needs some text")
+        return cleaned
+
+
+class PostOut(BaseModel):
+    id: uuid.UUID
+    body: str
+    background: str | None
+    link_url: str | None
+    location: str | None
+    visibility: AudienceVisibility
+    created_at: datetime
+    edited_at: datetime | None
+    author: UserCard
+    media: list[MediaOut]
+    reaction_count: int
+    comment_count: int
+    my_reaction: ReactionKind | None
+    saved: bool
+    can_edit: bool
+    can_delete: bool
+
+
+class FeedPage(BaseModel):
+    items: list[PostOut]
+    next_cursor: str | None
+    scope: str
+
+
+class ReactionRequest(BaseModel):
+    kind: ReactionKind = ReactionKind.LIKE
+
+
+class ReactionSummary(BaseModel):
+    reaction_count: int
+    my_reaction: ReactionKind | None
+
+
+class CommentCreate(BaseModel):
+    body: str = Field(min_length=1, max_length=2000)
+    parent_id: uuid.UUID | None = None
+
+    @field_validator("body")
+    @classmethod
+    def _clean_body(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("A comment needs some text")
+        return cleaned
+
+
+class CommentUpdate(BaseModel):
+    body: str = Field(min_length=1, max_length=2000)
+
+
+class CommentOut(BaseModel):
+    id: uuid.UUID
+    content_id: uuid.UUID
+    parent_id: uuid.UUID | None
+    body: str
+    created_at: datetime
+    edited_at: datetime | None
+    author: UserCard
+    reaction_count: int
+    my_reaction: ReactionKind | None
+    can_edit: bool
+    can_delete: bool
+
+
+class CommentPage(BaseModel):
+    items: list[CommentOut]
+    next_cursor: str | None
