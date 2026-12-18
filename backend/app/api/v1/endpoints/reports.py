@@ -8,6 +8,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUser, DbSession, StaffUser
+from app.core.config import settings
+from app.core.rate_limit import enforce
 from app.models.enums import ReportStatus, ReportTarget
 from app.schemas.reports import (
     ModerationSummary,
@@ -23,6 +25,8 @@ router = APIRouter(tags=["reports"])
 
 @router.post("/reports", response_model=ReportOut, status_code=status.HTTP_201_CREATED)
 def file_report(payload: ReportCreate, db: DbSession, user: CurrentUser) -> ReportOut:
+    # A report queue is a shared resource; one account cannot fill it.
+    enforce(f"reports:{user.id}", limit=settings.rate_limit_reports_per_hour, window_seconds=3600)
     report = report_service.file_report(
         db,
         user,

@@ -25,6 +25,11 @@ async def lifespan(_: FastAPI):
     yield
 
 
+def dev_routes_enabled() -> bool:
+    """Development helpers exist everywhere except production, and nowhere else."""
+    return not settings.is_production
+
+
 def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(
@@ -55,7 +60,7 @@ def create_app() -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
-    if not settings.is_production:
+    if dev_routes_enabled():
         app.include_router(dev_endpoints.router, prefix=settings.api_v1_prefix)
 
     @app.get("/", include_in_schema=False)

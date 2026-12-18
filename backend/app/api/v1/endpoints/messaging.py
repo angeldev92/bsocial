@@ -13,7 +13,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentUser, DbSession
+from app.core.config import settings
 from app.core.errors import NotFoundError
+from app.core.rate_limit import enforce
 from app.models import User
 from app.models.enums import UserRole, UserStatus
 from app.schemas.common import Message as MessageResponse
@@ -183,6 +185,8 @@ def list_messages(
 async def send_message(
     conversation_id: uuid.UUID, payload: MessageCreate, db: DbSession, user: CurrentUser
 ) -> MessageOut:
+    # Sending is cheap for the sender and expensive for the recipient; cap the rate.
+    enforce(f"messages:{user.id}", limit=settings.rate_limit_messages_per_minute, window_seconds=60)
     conversation = messaging_service.get_conversation(db, conversation_id, user)
     message = messaging_service.send_message(db, user, conversation, payload.body, payload.media_id)
     out = _message_out(db, message, user)
