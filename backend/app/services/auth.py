@@ -83,6 +83,10 @@ class AuthResult:
 
 def register(db: Session, *, email_address: str, username: str, display_name: str, password: str,
              ip: str | None = None, user_agent: str | None = None) -> User:
+    from app.services import platform_settings
+
+    if not platform_settings.get(db, "registration_open"):
+        raise ForbiddenError("Registration is closed right now")
     email_address = normalize_email(email_address)
     username = username.lower()
     if get_user_by_email(db, email_address):

@@ -11,6 +11,13 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { formatBytes } from '@/lib/utils';
 import type { AdminUser } from '@/lib/types';
+import {
+  AdminOverview,
+  AdminTabs,
+  ModerationHistory,
+  PlatformSettings,
+  SystemPanel,
+} from './AdminDashboard';
 
 export function AdminPage() {
   const { t, formatDateTime, formatNumber } = useI18n();
@@ -22,6 +29,7 @@ export function AdminPage() {
   const [target, setTarget] = useState<{ user: AdminUser; action: 'suspend' | 'ban' } | null>(null);
   const [reason, setReason] = useState('');
   const [days, setDays] = useState('');
+  const [tab, setTab] = useState('overview');
 
   const stats = useQuery({ queryKey: ['admin-stats'], queryFn: () => api.admin.stats() });
   const users = useQuery({
@@ -74,6 +82,15 @@ export function AdminPage() {
         <p className="mt-1 text-sm text-muted">{t('admin.subtitle')}</p>
       </header>
 
+      <AdminTabs tab={tab} onChange={setTab} />
+
+      {tab === 'overview' ? <AdminOverview /> : null}
+      {tab === 'moderation' ? <ModerationHistory /> : null}
+      {tab === 'settings' ? <PlatformSettings /> : null}
+      {tab === 'system' ? <SystemPanel /> : null}
+
+      {tab === 'users' ? (
+      <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (
           <div key={card.label} className="card p-4">
@@ -210,6 +227,9 @@ export function AdminPage() {
           </table>
         </div>
       </section>
+
+      </>
+      ) : null}
 
       <Modal
         open={target !== null}

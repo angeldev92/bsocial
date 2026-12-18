@@ -175,6 +175,13 @@ def media_url(media: MediaFile | None) -> str | None:
 
 
 def store_image(db: Session, user: User, data: bytes, kind: MediaKind, original_name: str | None = None) -> MediaFile:
+    # An administrator may lower the image limit from the dashboard; the configured
+    # value stays a hard ceiling, so a setting can never raise it past the deployment's.
+    from app.services import platform_settings
+
+    limit_mb = min(settings.media_max_upload_mb, platform_settings.get(db, "media_max_upload_mb"))
+    if len(data) > limit_mb * 1024 * 1024:
+        raise ValidationError(f"Images must be smaller than {limit_mb} MB")
     processed = process_image(data, kind)
     key = f"{kind.value}/{user.id}/{uuid.uuid4().hex}.webp"
     thumb_key = f"{kind.value}/{user.id}/{uuid.uuid4().hex}-thumb.webp"
@@ -232,6 +239,11 @@ def store_attachment(db: Session, user: User, data: bytes, original_name: str | 
         mime = None
 
     if mime is not None:
+        from app.services import platform_settings
+
+        limit_mb = min(settings.media_max_upload_mb, platform_settings.get(db, "media_max_upload_mb"))
+        if len(data) > limit_mb * 1024 * 1024:
+            raise ValidationError(f"Images must be smaller than {limit_mb} MB")
         processed = process_image(data, MediaKind.ATTACHMENT)
         key = f"attachment/{user.id}/{uuid.uuid4().hex}.webp"
         thumb_key = f"attachment/{user.id}/{uuid.uuid4().hex}-thumb.webp"

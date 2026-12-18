@@ -138,6 +138,86 @@ export interface GroupJoinRequest {
   user: UserCard;
 }
 
+export interface AdminOverview {
+  total_users: number;
+  active_users_30d: number;
+  active_users_24h: number;
+  new_users_24h: number;
+  new_users_7d: number;
+  verified_users: number;
+  suspended_users: number;
+  banned_users: number;
+  total_posts: number;
+  total_comments: number;
+  total_groups: number;
+  total_pages: number;
+  total_messages: number;
+  total_reels: number;
+  total_stories: number;
+  reports_open: number;
+  reports_total: number;
+  media_storage_bytes: number;
+  media_files: number;
+}
+
+export interface AnalyticsPoint {
+  day: string;
+  users: number;
+  posts: number;
+  comments: number;
+  messages: number;
+}
+
+export interface AdminAnalytics {
+  days: number;
+  points: AnalyticsPoint[];
+}
+
+export interface ModerationAction {
+  id: string;
+  moderator_id: string | null;
+  moderator_username: string | null;
+  report_id: string | null;
+  target_type: ReportTarget;
+  target_id: string;
+  action: 'none' | 'remove_content' | 'suspend_user';
+  note: string | null;
+  created_at: string;
+}
+
+export interface PlatformSettingItem {
+  key: string;
+  kind: 'bool' | 'int';
+  label: string;
+  help: string;
+  value: boolean | number;
+  min: number | null;
+  max: number | null;
+}
+
+export interface AdminHealth {
+  status: string;
+  database: string;
+  version: string;
+  uptime_seconds: number;
+  environment: string;
+  migrations: string;
+}
+
+export interface AdminJobs {
+  email_pending: number;
+  email_sent: number;
+  email_failed: number;
+  recent: {
+    id: string;
+    to: string;
+    subject: string;
+    sent_at: string | null;
+    error: string | null;
+    created_at: string;
+  }[];
+}
+
 export type ReportTarget = 'post' | 'comment' | 'user' | 'group' | 'page' | 'reel' | 'story' | 'message';
 export type ReportReason =
   | 'spam'

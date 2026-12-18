@@ -1,0 +1,156 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { I18nProvider } from '@/i18n';
+import { ToastProvider } from '@/components/ui/Toast';
+import { AdminOverview, ModerationHistory, PlatformSettings, SystemPanel } from '@/features/admin/AdminDashboard';
+
+const overviewMock = vi.fn();
+const analyticsMock = vi.fn();
+const historyMock = vi.fn();
+const settingsMock = vi.fn();
+const saveSettingsMock = vi.fn();
+const healthMock = vi.fn();
+const jobsMock = vi.fn();
+
+vi.mock('@/lib/api', () => ({
+  ApiError: class ApiError extends Error {},
+  api: {
+    admin: {
+      overview: () => overviewMock(),
+      analytics: () => analyticsMock(),
+      moderationHistory: () => historyMock(),
+      settings: () => settingsMock(),
+      saveSettings: (...args: unknown[]) => saveSettingsMock(...args),
+      health: () => healthMock(),
+      jobs: () => jobsMock(),
+    },
+  },
+}));
+
+function wrap(node: React.ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <I18nProvider>
+        <ToastProvider>
+          <MemoryRouter>{node}</MemoryRouter>
+        </ToastProvider>
+      </I18nProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const overview = {
+  total_users: 42,
+  active_users_30d: 12,
+  active_users_24h: 3,
+  new_users_24h: 1,
+  new_users_7d: 5,
+  verified_users: 30,
+  suspended_users: 2,
+  banned_users: 1,
+  total_posts: 128,
+  total_comments: 64,
+  total_groups: 4,
+  total_pages: 2,
+  total_messages: 512,
+  total_reels: 6,
+  total_stories: 9,
+  reports_open: 3,
+  reports_total: 10,
+  media_storage_bytes: 5 * 1024 * 1024,
+  media_files: 21,
+};
+
+describe('admin dashboard', () => {
+  beforeEach(() => {
+    overviewMock.mockReset().mockResolvedValue(overview);
+    analyticsMock.mockReset().mockResolvedValue({
+      days: 3,
+      points: [
+        { day: '2026-12-17', users: 1, posts: 2, comments: 0, messages: 4 },
+        { day: '2026-12-18', users: 0, posts: 0, comments: 0, messages: 0 },
+        { day: '2026-12-19', users: 2, posts: 3, comments: 1, messages: 6 },
+      ],
+    });
+    historyMock.mockReset().mockResolvedValue({
+      items: [
+        {
+          id: 'a1',
+          moderator_id: 'm1',
+          moderator_username: 'hana',
+          report_id: 'r1',
+          target_type: 'post',
+          target_id: 'p1',
+          action: 'remove_content',
+          note: 'spam',
+          created_at: new Date('2026-12-19T09:00:00Z').toISOString(),
+        },
+      ],
+      total: 1,
+      limit: 30,
+      offset: 0,
+      has_more: false,
+    });
+    settingsMock.mockReset().mockResolvedValue({
+      items: [
+        {
+          key: 'registration_open',
+          kind: 'bool',
+          label: 'Registration open',
+          help: 'When off, new accounts cannot be created.',
+          value: true,
+          min: null,
+          max: null,
+        },
+      ],
+    });
+    saveSettingsMock.mockReset().mockResolvedValue({ items: [] });
+    healthMock.mockReset().mockResolvedValue({
+      status: 'ok',
+      database: 'ok',
+      version: '1.0.0',
+      uptime_seconds: 600,
+      environment: 'test',
+      migrations: 'abc123',
+    });
+    jobsMock.mockReset().mockResolvedValue({
+      email_pending: 2,
+      email_sent: 40,
+      email_failed: 0,
+      recent: [],
+    });
+  });
+
+  it('shows the real counts and the growth chart', async () => {
+    wrap(<AdminOverview />);
+    expect(await screen.findByText('128')).toBeInTheDocument(); // posts
+    expect(screen.getByText('512')).toBeInTheDocument(); // messages
+    expect(screen.getByText('3 / 10')).toBeInTheDocument(); // open reports / total
+    expect(screen.getByRole('img', { name: /new accounts and posts/i })).toBeInTheDocument();
+  });
+
+  it('lists moderation decisions with the moderator and the note', async () => {
+    wrap(<ModerationHistory />);
+    expect(await screen.findByText('remove_content')).toBeInTheDocument();
+    expect(screen.getByText('hana')).toBeInTheDocument();
+    expect(screen.getByText('spam')).toBeInTheDocument();
+  });
+
+  it('saves a changed setting', async () => {
+    wrap(<PlatformSettings />);
+    const toggle = await screen.findByRole('checkbox', { name: /registration open/i });
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(saveSettingsMock).toHaveBeenCalledWith({ registration_open: false }));
+  });
+
+  it('reports health and the email queue', async () => {
+    wrap(<SystemPanel />);
+    expect(await screen.findByText('abc123')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument(); // pending
+    expect(screen.getByText('40')).toBeInTheDocument(); // sent
+  });
+});

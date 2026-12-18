@@ -1,5 +1,11 @@
 import type {
+  AdminAnalytics,
+  AdminHealth,
+  AdminJobs,
+  AdminOverview,
   AdminStats,
+  ModerationAction,
+  PlatformSettingItem,
   AdminUser,
   AuditLog,
   AuthResponse,
@@ -542,5 +548,14 @@ export const api = {
     ban: (id: string, reason: string) =>
       rawRequest<AdminUser>(`/admin/users/${id}/ban`, { method: 'POST', body: { reason } }),
     reinstate: (id: string) => rawRequest<AdminUser>(`/admin/users/${id}/reinstate`, { method: 'POST' }),
+    overview: () => rawRequest<AdminOverview>('/admin/overview'),
+    analytics: (days = 14) => rawRequest<AdminAnalytics>(`/admin/analytics?days=${days}`),
+    moderationHistory: (limit = 20, offset = 0) =>
+      rawRequest<Page<ModerationAction>>(`/admin/moderation-history?limit=${limit}&offset=${offset}`),
+    settings: () => rawRequest<{ items: PlatformSettingItem[] }>('/admin/settings'),
+    saveSettings: (values: Record<string, boolean | number>) =>
+      rawRequest<{ items: PlatformSettingItem[] }>('/admin/settings', { method: 'PATCH', body: { values } }),
+    health: () => rawRequest<AdminHealth>('/admin/health'),
+    jobs: () => rawRequest<AdminJobs>('/admin/jobs'),
   },
 };

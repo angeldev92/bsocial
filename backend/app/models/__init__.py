@@ -23,6 +23,7 @@ from app.models.reports import ModerationAction, Report
 from app.models.social import Block, Follow, Friendship
 from app.models.stories import Story, StoryView
 from app.models.user import Profile, TwoFactorBackupCode, User, UserSettings
+from app.services.platform_settings import PlatformSetting
 
 __all__ = [
     "AuditLog",
@@ -36,6 +37,7 @@ __all__ = [
     "Page",
     "ModerationAction",
     "Post",
+    "PlatformSetting",
     "Report",
     "PostMedia",
     "Reaction",

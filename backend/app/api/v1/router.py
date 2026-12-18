@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     account,
     admin,
+    admin_dashboard,
     auth,
     content,
     friends,
@@ -40,3 +41,4 @@ api_router.include_router(search.router)
 api_router.include_router(messaging.router)
 api_router.include_router(realtime.router)
 api_router.include_router(admin.router)
+api_router.include_router(admin_dashboard.router)

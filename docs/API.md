@@ -168,6 +168,13 @@ directly with `uvicorn` (local development) serves it on `http://localhost:8000`
 | POST | `/conversations/groups` | yes | Create a group conversation |
 | GET | `/conversations/{id}` | yes | One conversation |
 | GET | `/conversations/{id}/messages` | yes | Messages, cursor paged |
+| GET | `/admin/overview` | admin | Dashboard counts across users, content, reports and media |
+| GET | `/admin/analytics` | admin | Daily signups, posts, comments and messages (`days` up to 90) |
+| GET | `/admin/moderation-history` | admin | Every moderation decision, newest first |
+| GET | `/admin/settings` | admin | Platform settings with their current values |
+| PATCH | `/admin/settings` | admin | Change settings (registration switch, upload limits) |
+| GET | `/admin/health` | admin | Database reachability, version, uptime, migration head |
+| GET | `/admin/jobs` | admin | Outbound email queue and the last ten rows |
 | POST | `/reports` | yes | Report a post, comment, account, group, page, reel or story |
 | GET | `/reports/mine` | yes | The reports you filed and where they stand |
 | GET | `/moderation/reports` | staff | The moderation queue (`status`, `target_type`, paging) |
