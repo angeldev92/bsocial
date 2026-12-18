@@ -274,6 +274,31 @@ export interface StoryTrayItem {
   all_seen: boolean;
 }
 
+export interface Reel {
+  id: string;
+  content_id: string;
+  caption: string | null;
+  hashtags: string[];
+  media: Media | null;
+  visibility: Visibility;
+  created_at: string;
+  author: UserCard;
+  reaction_count: number;
+  comment_count: number;
+  share_count: number;
+  my_reaction: ReactionKind | null;
+  is_mine: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+}
+
+export interface ReelPage {
+  items: Reel[];
+  next_cursor: string | null;
+  scope: 'discover' | 'following';
+  tag: string | null;
+}
+
 export interface StoryViewer {
   user: UserCard;
   viewed_at: string;

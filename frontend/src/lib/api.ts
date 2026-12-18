@@ -24,6 +24,8 @@ import type {
   Post,
   ReactionKind,
   ReactionSummary,
+  Reel,
+  ReelPage,
   PublicUser,
   Session,
   Story,
@@ -323,6 +325,36 @@ export const api = {
     view: (id: string) => rawRequest<{ message: string }>(`/stories/${id}/view`, { method: 'POST' }),
     viewers: (id: string) => rawRequest<{ total: number; items: StoryViewer[] }>(`/stories/${id}/viewers`),
     remove: (id: string) => rawRequest<{ message: string }>(`/stories/${id}`, { method: 'DELETE' }),
+  },
+  reels: {
+    feed: (params: { scope?: 'discover' | 'following'; tag?: string; cursor?: string | null; limit?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.scope) search.set('scope', params.scope);
+      if (params.tag) search.set('tag', params.tag);
+      if (params.cursor) search.set('cursor', params.cursor);
+      if (params.limit) search.set('limit', String(params.limit));
+      return rawRequest<ReelPage>(`/reels?${search.toString()}`);
+    },
+    create: (input: { media_id: string; caption?: string | null; visibility?: Visibility }) =>
+      rawRequest<Reel>('/reels', { method: 'POST', body: input }),
+    get: (id: string) => rawRequest<Reel>(`/reels/${id}`),
+    remove: (id: string) => rawRequest<{ message: string }>(`/reels/${id}`, { method: 'DELETE' }),
+    react: (id: string, kind: ReactionKind) =>
+      rawRequest<ReactionSummary>(`/reels/${id}/reaction`, { method: 'PUT', body: { kind } }),
+    unreact: (id: string) => rawRequest<ReactionSummary>(`/reels/${id}/reaction`, { method: 'DELETE' }),
+    comments: (id: string, params: { cursor?: string | null; limit?: number } = {}) => {
+      const search = new URLSearchParams();
+      if (params.cursor) search.set('cursor', params.cursor);
+      if (params.limit) search.set('limit', String(params.limit));
+      return rawRequest<CommentPage>(`/reels/${id}/comments?${search.toString()}`);
+    },
+    addComment: (id: string, body: string, parentId?: string | null) =>
+      rawRequest<Comment>(`/reels/${id}/comments`, {
+        method: 'POST',
+        body: { body, parent_id: parentId ?? null },
+      }),
+    share: (id: string) =>
+      rawRequest<{ share_count: number; url: string }>(`/reels/${id}/share`, { method: 'POST' }),
   },
   notifications: {
     list: (params: { limit?: number; offset?: number; unread?: boolean } = {}) => {

@@ -12,6 +12,7 @@ import { DiscoverPage } from '@/features/people/DiscoverPage';
 import { FriendsPage } from '@/features/friends/FriendsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { MessagesPage } from '@/features/messages/MessagesPage';
+import { ReelsPage } from '@/features/reels/ReelsPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage';
@@ -56,6 +57,16 @@ export function App() {
           <ProtectedRoute>
             <AppShell>
               <MessagesPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/reels"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <ReelsPage />
             </AppShell>
           </ProtectedRoute>
         }
