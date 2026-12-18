@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from app.models import AuditLog
-from tests.conftest import auth_headers, register_user
+from tests.conftest import auth_headers
 
 
 def test_admin_endpoints_require_admin(client, user):

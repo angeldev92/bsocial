@@ -5,7 +5,8 @@ from __future__ import annotations
 import pyotp
 from sqlalchemy import select
 
-from app.models import EmailOutbox, LoginEvent, Session as UserSession, User
+from app.models import EmailOutbox
+from app.models import Session as UserSession
 from tests.conftest import USER_AGENT, auth_headers, register_user
 
 
@@ -130,7 +131,7 @@ def test_refresh_rotates_token(client):
 
 
 def test_refresh_reuse_revokes_session(client, db):
-    account = register_user(client)
+    register_user(client)
     cookies = client.cookies.get("bsocial_refresh")
     assert cookies
     rotated = client.post("/api/v1/auth/refresh", json={}, headers={"x-csrf": "1"})

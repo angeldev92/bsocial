@@ -1,9 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "bsocial-api"
 version = "0.1.0"
 description = "Bsocial API - a modern, open-source social network platform"
-readme = "../README.md"
-requires-python = ">=3.12"
+readme = "README.md"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "BurnMyWallet" }]
 dependencies = [
@@ -30,14 +34,28 @@ dev = [
     "ruff>=0.5",
 ]
 
+[tool.setuptools]
+packages = ["app"]
+
+[tool.setuptools.package-data]
+app = ["**/*.py"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S"]
-ignore = ["S101", "B008"]
+# E501: line length is handled by the formatter, not the linter.
+# S105/S106: names such as "token_type" and enum members are not credentials.
+# UP042/UP046: keep syntax valid on Python 3.10 (Docker and CI run 3.12).
+ignore = ["S101", "B008", "E501", "S105", "S106", "UP042", "UP046"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use fixed credentials and assert on security behaviour deliberately.
+"tests/*" = ["S105", "S106", "S107", "S108", "S311", "E501"]
+"alembic/*" = ["E501", "I001"]

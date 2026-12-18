@@ -12,8 +12,9 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError, Unauth
 from app.core.security import verify_password
 from app.models import Block, Follow, MediaFile, User
 from app.models.enums import AudienceVisibility, FollowStatus, ProfileVisibility, UserStatus
-from app.schemas.user import MeOut, MediaOut, ProfileOut, PublicUser, UserCard
-from app.services import audit, media as media_service
+from app.schemas.user import MediaOut, MeOut, ProfileOut, PublicUser, UserCard
+from app.services import audit
+from app.services import media as media_service
 
 
 def utcnow() -> datetime:

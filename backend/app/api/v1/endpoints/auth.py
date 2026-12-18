@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 
 from app.api.deps import CurrentSession, CurrentUser, DbSession, request_meta
 from app.core.config import settings
@@ -17,13 +15,13 @@ from app.models import Session as UserSession
 from app.schemas.auth import (
     BackupCodesResponse,
     EmailRequest,
+    LoginEventOut,
     LoginRequest,
     PasswordChangeRequest,
     PasswordResetRequest,
     RefreshResponse,
     RegisterRequest,
     SessionOut,
-    LoginEventOut,
     TokenResponse,
     TwoFactorDisableRequest,
     TwoFactorEnableRequest,

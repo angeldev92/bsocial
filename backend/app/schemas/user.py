@@ -7,7 +7,15 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
-from app.models.enums import AudienceVisibility, Language, ProfileVisibility, ThemeName, UserRole, UserStatus, VerificationStatus
+from app.models.enums import (
+    AudienceVisibility,
+    Language,
+    ProfileVisibility,
+    ThemeName,
+    UserRole,
+    UserStatus,
+    VerificationStatus,
+)
 from app.schemas.common import ORMModel
 
 
@@ -72,7 +80,7 @@ class MeOut(BaseModel):
     display_name: str
     avatar_url: str | None = None
     created_at: datetime
-    settings: "SettingsOut"
+    settings: SettingsOut
     profile: ProfileOut
 
 

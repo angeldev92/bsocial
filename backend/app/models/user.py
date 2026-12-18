@@ -51,8 +51,8 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    profile: Mapped["Profile"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
-    settings: Mapped["UserSettings"] = relationship(
+    profile: Mapped[Profile] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
+    settings: Mapped[UserSettings] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
 

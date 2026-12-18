@@ -22,7 +22,8 @@ from app.core.security import (
     validate_password_strength,
     verify_password,
 )
-from app.models import LoginEvent, Profile, RefreshToken, Session as UserSession, TwoFactorBackupCode, User, UserSettings
+from app.models import LoginEvent, Profile, RefreshToken, TwoFactorBackupCode, User, UserSettings
+from app.models import Session as UserSession
 from app.models.enums import EmailTokenPurpose, UserRole, UserStatus
 from app.services import audit, email, tokens
 

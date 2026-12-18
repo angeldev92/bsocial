@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.conftest import auth_headers, register_user
+from tests.conftest import auth_headers
 
 
 def test_follow_updates_counts_and_cards(client, user, second_user):

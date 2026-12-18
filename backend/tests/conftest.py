@@ -52,8 +52,9 @@ def pytest_configure(config: pytest.Config) -> None:
     os.environ["DATABASE_URL"] = sqlalchemy_uri
     config._bsocial_db_url = sqlalchemy_uri  # type: ignore[attr-defined]
 
-    from alembic import command
     from alembic.config import Config
+
+    from alembic import command
 
     alembic_cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     alembic_cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
@@ -69,7 +70,7 @@ def app():
 
 
 @pytest.fixture()
-def client(app) -> Iterator["object"]:
+def client(app) -> Iterator[object]:
     from fastapi.testclient import TestClient
 
     with TestClient(app) as test_client:
