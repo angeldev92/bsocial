@@ -108,14 +108,14 @@ export function Stories() {
         {current ? (
           <div className="space-y-3">
             <div
-              className="flex min-h-[320px] items-center justify-center overflow-hidden rounded-2xl"
+              className="flex max-h-[55vh] min-h-[220px] items-center justify-center overflow-hidden rounded-2xl"
               style={{ background: current.background ?? 'var(--gradient)' }}
             >
               {current.media ? (
                 current.media.width === null ? (
-                  <video src={current.media.url} controls className="max-h-[60vh] w-full" />
+                  <video src={current.media.url} controls className="max-h-[55vh] w-full" />
                 ) : (
-                  <img src={current.media.url} alt="" className="max-h-[60vh] w-full object-contain" />
+                  <img src={current.media.url} alt="" className="max-h-[55vh] w-full object-contain" />
                 )
               ) : (
                 <p className="p-6 text-center text-lg font-semibold text-white">{current.body}</p>

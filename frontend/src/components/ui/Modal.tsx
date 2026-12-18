@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -29,7 +30,10 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
 
   if (!open) return null;
 
-  return (
+  // Rendered into <body>: a transformed ancestor (the page's fade-up wrapper) would
+  // otherwise become the containing block for position:fixed and push the overlay
+  // off the viewport on a scrolled page.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-6">
       <button type="button" aria-label="Close" className="absolute inset-0 cursor-default" onClick={onClose} tabIndex={-1} />
       <div
@@ -38,17 +42,18 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="card animate-fade-up relative z-10 w-full max-w-lg rounded-b-none sm:rounded-2xl"
+        className="card animate-fade-up relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-b-none sm:rounded-2xl"
       >
-        <header className="flex items-center justify-between gap-4 border-b px-5 py-4">
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b px-5 py-4">
           <h2 className="text-base font-semibold">{title}</h2>
           <button type="button" onClick={onClose} className="btn btn-ghost btn-sm" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </header>
-        <div className="px-5 py-4">{children}</div>
-        {footer ? <footer className="flex flex-wrap justify-end gap-2 border-t px-5 py-3">{footer}</footer> : null}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {footer ? <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t px-5 py-3">{footer}</footer> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
