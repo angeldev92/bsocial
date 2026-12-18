@@ -30,6 +30,40 @@ make it an administrator:
 docker compose exec api python -m app.cli promote <username>
 ```
 
+## Updating an existing checkout without losing data
+
+The database and the uploads live in the named volumes `db_data` and `media_data`.
+Recreating the containers does not touch them; `docker compose down -v` does, so do
+not use `-v` unless you mean to wipe everything.
+
+```bash
+cd bsocial
+docker compose exec db pg_dump -U bsocial bsocial > backup-$(date +%F-%H%M).sql   # 1. back up first
+git pull --ff-only                    # 2. update the code
+docker compose build api web          # 3. rebuild the images
+docker compose up -d                  # 4. recreate api and web, keep db and volumes
+docker compose ps                     # 5. both api and db should be "healthy"
+docker compose logs --tail=100 api    # 6. migrations run on start; check for errors
+```
+
+If `.env` still holds the placeholder `SECRET_KEY`, the API will refuse to start
+after this update: set a real one with
+`python3 -c "import secrets; print('SECRET_KEY=' + secrets.token_urlsafe(48))"`.
+Changing `SECRET_KEY` signs everyone out (sessions and refresh tokens are invalidated)
+but leaves all data in place.
+
+### Checking that it works
+
+```bash
+curl -s http://localhost:8080/api/v1/health          # {"status":"ok", ...}
+curl -s http://localhost:8080/api/v1/health/ready    # {"status":"ready","database":"ok"}
+curl -sI http://localhost:8080/ | head -1            # HTTP/1.1 200 OK for the app shell
+```
+
+Then in the browser: sign in, post something with an image, open `/messages` and send
+a message to a second account. The thread header should read "Live" once the
+websocket connects.
+
 ## When the page shows 502 Bad Gateway
 
 502 means nginx is up and the API behind it is not answering. Work through this in
