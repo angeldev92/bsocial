@@ -9,6 +9,7 @@ import type {
   FollowRequest,
   LoginEvent,
   Me,
+  Media,
   Page,
   Post,
   ReactionKind,
@@ -230,6 +231,7 @@ export const api = {
       background?: string | null;
       link_url?: string | null;
       location?: string | null;
+      media_ids?: string[];
     }) => rawRequest<Post>('/posts', { method: 'POST', body: input }),
     get: (id: string) => rawRequest<Post>(`/posts/${id}`),
     update: (id: string, input: { body?: string; visibility?: Visibility }) =>
@@ -257,6 +259,13 @@ export const api = {
       rawRequest<{ message: string }>(`/comments/${commentId}`, { method: 'DELETE' }),
     reactToComment: (commentId: string, kind: ReactionKind) =>
       rawRequest<ReactionSummary>(`/comments/${commentId}/reaction`, { method: 'PUT', body: { kind } }),
+    uploadAttachment: (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      return rawRequest<Media>('/media/attachments', { method: 'POST', formData: form });
+    },
+    deleteAttachment: (id: string) =>
+      rawRequest<{ message: string }>(`/media/attachments/${id}`, { method: 'DELETE' }),
     save: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'POST' }),
     unsave: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/save`, { method: 'DELETE' }),
     hide: (id: string) => rawRequest<{ message: string }>(`/posts/${id}/hide`, { method: 'POST' }),

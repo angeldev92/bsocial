@@ -132,6 +132,11 @@ export const dictionaries = {
       postDeleted: 'Post deleted',
       genericError: 'Something went wrong. Try again.',
       charsLeft: '{count} characters left',
+      addMedia: 'Photo / video',
+      uploading: 'Uploading…',
+      removeMedia: 'Remove',
+      mediaError: 'That file could not be uploaded. Use JPEG, PNG, GIF, WebP, MP4 or WebM.',
+      mediaLimit: 'You can attach up to 4 files.',
     },
     home: {
       greeting: 'Welcome back, {name}',
@@ -452,6 +457,11 @@ export const dictionaries = {
       postDeleted: 'البوست اتحذف',
       genericError: 'حصلت مشكلة. جرّب تاني.',
       charsLeft: 'فاضل {count} حرف',
+      addMedia: 'صورة / فيديو',
+      uploading: 'جاري الرفع…',
+      removeMedia: 'شيل',
+      mediaError: 'الملف ده ماترفعش. استخدم JPEG أو PNG أو GIF أو WebP أو MP4 أو WebM.',
+      mediaLimit: 'تقدر ترفق 4 ملفات كحد أقصى.',
     },
     home: {
       greeting: 'أهلًا بعودتك، {name}',

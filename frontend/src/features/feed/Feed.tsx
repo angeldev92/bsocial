@@ -28,7 +28,11 @@ export function Feed() {
   if (!user) return null;
 
   const posts: Post[] = query.data?.pages.flatMap((page) => page.items) ?? [];
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['feed'] });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['feed'] });
+    // The profile counters on the same page come from their own query.
+    void queryClient.invalidateQueries({ queryKey: ['public-user'] });
+  };
 
   return (
     <section className="space-y-4">

@@ -5,17 +5,68 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import FileResponse
 
-from app.api.deps import DbSession, OptionalUser
+from app.api.deps import CurrentUser, DbSession, OptionalUser
+from app.core.config import settings
 from app.core.errors import NotFoundError
-from app.models import MediaFile, User
-from app.models.enums import ProfileVisibility
+from app.models import MediaFile, PostMedia, User
+from app.models.enums import MediaKind, ProfileVisibility
+from app.schemas.common import Message
+from app.schemas.user import MediaOut
 from app.services import media as media_service
+from app.services import permissions
 from app.services import profiles as profile_service
 
 router = APIRouter(prefix="/media", tags=["media"])
+
+MAX_ATTACHMENT_BYTES = settings.media_max_video_mb * 1024 * 1024
+
+
+async def _read_attachment(file: UploadFile) -> bytes:
+    """Read the upload with a hard cap so a huge body cannot exhaust memory."""
+    data = await file.read(MAX_ATTACHMENT_BYTES + 1)
+    if len(data) > MAX_ATTACHMENT_BYTES:
+        raise NotFoundError("That file is too large")
+    return data
+
+
+@router.post("/attachments", response_model=MediaOut, status_code=201)
+async def upload_attachment(
+    db: DbSession,
+    user: CurrentUser,
+    file: Annotated[UploadFile, File()],
+) -> MediaOut:
+    data = await file.read(MAX_ATTACHMENT_BYTES + 1)
+    if len(data) > MAX_ATTACHMENT_BYTES:
+        from app.core.errors import ValidationError
+
+        raise ValidationError(f"Files must be smaller than {settings.media_max_video_mb} MB")
+    media = media_service.store_attachment(db, user, data, file.filename)
+    return MediaOut(
+        id=media.id,
+        kind=media.kind.value,
+        width=media.width,
+        height=media.height,
+        url=media_service.media_url(media) or "",
+        thumbnail_url=f"/api/v1/media/{media.id}?variant=thumb" if media.thumbnail_key else None,
+    )
+
+
+@router.delete("/attachments/{media_id}", response_model=Message)
+def delete_attachment(media_id: uuid.UUID, db: DbSession, user: CurrentUser) -> Message:
+    media = db.get(MediaFile, media_id)
+    # Someone else's upload does not exist for this user.
+    if media is None or media.deleted_at is not None or media.owner_id != user.id:
+        raise NotFoundError("Media not found")
+    attached = db.query(PostMedia).filter(PostMedia.media_id == media.id).first()
+    if attached is not None:
+        from app.core.errors import ConflictError
+
+        raise ConflictError("This file is attached to a post")
+    media_service.delete_media(db, media)
+    return Message(message="File deleted")
 
 
 @router.get("/{media_id}")
@@ -29,11 +80,24 @@ def get_media(
     if media is None or media.deleted_at is not None:
         raise NotFoundError("Media not found")
 
-    # Deny by default: media is served only when the viewer may see the owner's
-    # profile. A private account's photo is as private as the profile itself, and a
-    # block cuts access in both directions.
+    # Deny by default. A post attachment follows the post it belongs to; anything
+    # else (avatar, cover, unattached upload) follows the owner's profile.
     owner = db.get(User, media.owner_id)
-    if owner is None or not profile_service.can_view_profile(db, owner, viewer):
+    link = (
+        db.query(PostMedia).filter(PostMedia.media_id == media.id).first()
+        if media.kind == MediaKind.ATTACHMENT
+        else None
+    )
+    if link is not None:
+        # An attached file is exactly as visible as the post it belongs to: no
+        # wider fallback, or a private post's photo would leak through its owner.
+        from app.models import Post
+
+        post = db.get(Post, link.post_id)
+        allowed = post is not None and permissions.can_view_content(db, post.content, viewer)
+    else:
+        allowed = owner is not None and profile_service.can_view_profile(db, owner, viewer)
+    if not allowed:
         raise NotFoundError("Media not found")
 
     key = media.thumbnail_key if variant == "thumb" and media.thumbnail_key else media.storage_key
@@ -41,6 +105,6 @@ def get_media(
     if not path.exists():
         raise NotFoundError("Media not found")
 
-    is_public = owner.profile.visibility == ProfileVisibility.PUBLIC
+    is_public = owner is not None and owner.profile.visibility == ProfileVisibility.PUBLIC
     cache_control = "public, max-age=31536000, immutable" if is_public else "private, no-store, max-age=0"
     return FileResponse(path, media_type=media.mime_type, headers={"cache-control": cache_control})

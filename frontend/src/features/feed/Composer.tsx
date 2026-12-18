@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { Globe2, Lock, Users } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Globe2, ImagePlus, Lock, Users, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { useI18n } from '@/i18n';
 import { useToast } from '@/components/ui/Toast';
-import type { Post, Visibility } from '@/lib/types';
+import type { Media, Post, Visibility } from '@/lib/types';
 import { Avatar } from '@/components/ui/Avatar';
 
 const MAX_LENGTH = 5000;
@@ -30,6 +30,41 @@ export function Composer({
   const [visibility, setVisibility] = useState<Visibility>('public');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [media, setMedia] = useState<Media[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function addFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const room = 4 - media.length;
+    if (room <= 0) {
+      setError(t('feed.mediaLimit'));
+      return;
+    }
+    setUploading(true);
+    setError(null);
+    try {
+      const uploaded: Media[] = [];
+      for (const file of Array.from(files).slice(0, room)) {
+        uploaded.push(await api.content.uploadAttachment(file));
+      }
+      setMedia((current) => [...current, ...uploaded]);
+    } catch {
+      setError(t('feed.mediaError'));
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  }
+
+  async function removeMedia(id: string) {
+    setMedia((current) => current.filter((item) => item.id !== id));
+    try {
+      await api.content.deleteAttachment(id);
+    } catch {
+      /* the file may already be attached; the composer only drops it from this post */
+    }
+  }
 
   const trimmed = body.trim();
   const remaining = MAX_LENGTH - body.length;
@@ -39,8 +74,13 @@ export function Composer({
     setBusy(true);
     setError(null);
     try {
-      const post = await api.content.create({ body: trimmed, visibility });
+      const post = await api.content.create({
+        body: trimmed,
+        visibility,
+        media_ids: media.map((item) => item.id),
+      });
       setBody('');
+      setMedia([]);
       toast.push(t('feed.postCreated'), 'success');
       onCreated(post);
     } catch {
@@ -72,9 +112,49 @@ export function Composer({
             value={body}
             onChange={(event) => setBody(event.target.value)}
           />
+          {media.length > 0 ? (
+            <ul className="mt-2 grid grid-cols-2 gap-2">
+              {media.map((item) => (
+                <li key={item.id} className="relative overflow-hidden rounded-xl border">
+                  {item.kind === 'attachment' && item.url.includes('?') === false && item.width === null ? (
+                    <video src={item.url} controls className="max-h-48 w-full bg-black object-contain" />
+                  ) : (
+                    <img src={item.url} alt="" className="max-h-48 w-full object-cover" />
+                  )}
+                  <button
+                    type="button"
+                    className="absolute end-1 top-1 rounded-full bg-black/70 p-1 text-white"
+                    aria-label={t('feed.removeMedia')}
+                    onClick={() => void removeMedia(item.id)}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {error ? <p className="mt-2 text-xs text-[color:var(--danger)]">{error}</p> : null}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
+              <input
+                ref={fileInput}
+                type="file"
+                className="hidden"
+                accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm"
+                multiple
+                onChange={(event) => void addFiles(event.target.files)}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="gap-1.5 whitespace-nowrap"
+                loading={uploading}
+                onClick={() => fileInput.current?.click()}
+              >
+                <ImagePlus className="h-4 w-4" />
+                {uploading ? t('feed.uploading') : t('feed.addMedia')}
+              </Button>
               <label className="sr-only" htmlFor="composer-visibility">
                 {t('feed.visibility')}
               </label>

@@ -369,3 +369,78 @@ def test_private_profile_reports_no_posts_to_outsiders(client, db, user, second_
     _set_private_profile(client, db, user)
     outsider = client.get(f"/api/v1/users/{user['user']['username']}", headers=auth_headers(second_user["access_token"]))
     assert outsider.json()["posts_count"] == 0
+
+
+# ------------------------------------------------------------------ post media
+def _upload(client, account, data: bytes, name: str = "photo.png", mime: str = "image/png"):
+    return client.post(
+        "/api/v1/media/attachments",
+        files={"file": (name, data, mime)},
+        headers=auth_headers(account["access_token"]),
+    )
+
+
+def test_attachment_upload_and_attach_to_post(client, user):
+    upload = _upload(client, user, png_bytes())
+    assert upload.status_code == 201, upload.text
+    media = upload.json()
+    assert media["kind"] == "attachment"
+    assert media["url"].startswith("/api/v1/media/")
+
+    post = _post(client, user, media_ids=[media["id"]])
+    assert [item["id"] for item in post["media"]] == [media["id"]]
+
+    feed = client.get("/api/v1/feed", headers=auth_headers(user["access_token"])).json()
+    assert feed["items"][0]["media"][0]["id"] == media["id"]
+
+
+def test_attachment_rejects_a_non_media_file(client, user):
+    response = _upload(client, user, b"%PDF-1.7\nnot really a pdf", "notes.pdf", "application/pdf")
+    assert response.status_code == 422
+
+
+def test_attachment_rejects_a_fake_image_extension(client, user):
+    response = _upload(client, user, b"just text pretending to be a picture", "evil.png", "image/png")
+    assert response.status_code == 422
+
+
+def test_attachment_upload_requires_authentication(client):
+    response = client.post(
+        "/api/v1/media/attachments",
+        files={"file": ("photo.png", png_bytes(), "image/png")},
+    )
+    assert response.status_code == 401
+
+
+def test_video_attachment_is_stored_by_signature(client, user):
+    fake_mp4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+    response = _upload(client, user, fake_mp4, "clip.mp4", "video/mp4")
+    assert response.status_code == 201, response.text
+    assert response.json()["kind"] == "attachment"
+
+
+def test_attachment_from_another_account_cannot_be_deleted(client, user, second_user):
+    media = _upload(client, second_user, png_bytes()).json()
+    response = client.delete(f"/api/v1/media/attachments/{media['id']}", headers=auth_headers(user["access_token"]))
+    assert response.status_code == 404
+
+
+def test_attached_file_cannot_be_deleted_while_the_post_exists(client, user):
+    media = _upload(client, user, png_bytes()).json()
+    _post(client, user, media_ids=[media["id"]])
+    response = client.delete(f"/api/v1/media/attachments/{media['id']}", headers=auth_headers(user["access_token"]))
+    assert response.status_code == 409
+
+
+def test_attachment_of_a_private_post_is_not_served_to_outsiders(client, user, second_user):
+    media = _upload(client, user, png_bytes()).json()
+    _post(client, user, visibility="private", media_ids=[media["id"]])
+    assert client.get(media["url"]).status_code == 404
+    owner_view = client.get(media["url"], headers=auth_headers(user["access_token"]))
+    assert owner_view.status_code == 200
+
+
+def test_attachment_of_a_public_post_is_served(client, user, second_user):
+    media = _upload(client, user, png_bytes()).json()
+    _post(client, user, visibility="public", media_ids=[media["id"]])
+    assert client.get(media["url"]).status_code == 200

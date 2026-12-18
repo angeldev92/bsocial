@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     # --- media ----------------------------------------------------------
     media_root: str = "./var/media"
     media_max_upload_mb: int = 12
+    media_max_video_mb: int = 60
     media_max_image_pixels: int = 40_000_000
     media_public_base_path: str = "/media"
 

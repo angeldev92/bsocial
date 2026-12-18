@@ -33,7 +33,15 @@ ALLOWED_SIGNATURES = {
 MAX_DIMENSIONS = {
     MediaKind.AVATAR: (512, 512),
     MediaKind.COVER: (1600, 600),
+    MediaKind.ATTACHMENT: (2048, 2048),
 }
+
+# Videos are stored as uploaded: no transcoding in phase 2, but the container has to
+# be one of these and the bytes have to carry the matching signature.
+VIDEO_SIGNATURES = {
+    b"\x00\x00\x00": ("video/mp4", ".mp4"),  # ftyp box; verified below
+}
+ALLOWED_VIDEO_MIME = {"video/mp4", "video/webm"}
 THUMB_DIMENSIONS = (128, 128)
 
 
@@ -198,3 +206,70 @@ def delete_media(db: Session, media: MediaFile | None) -> None:
         storage.delete(media.thumbnail_key)
     media.deleted_at = datetime.now(timezone.utc)
     db.flush()
+
+
+def detect_video_mime(data: bytes) -> str:
+    """Recognise MP4 and WebM by their container signatures, not by the filename."""
+    if len(data) > 12 and data[4:8] == b"ftyp":
+        return "video/mp4"
+    if len(data) > 4 and data[:4] == b"\x1a\x45\xdf\xa3":
+        return "video/webm"
+    raise ValidationError("Unsupported video format. Use MP4 or WebM.")
+
+
+def store_attachment(db: Session, user: User, data: bytes, original_name: str | None = None) -> MediaFile:
+    """Store a post attachment: images are re-encoded, videos are kept as uploaded.
+
+    Filenames on disk are always generated, so a hostile name can never reach the
+    filesystem, and the stored mime type comes from the bytes rather than the client.
+    """
+    if not data:
+        raise ValidationError("The uploaded file is empty")
+
+    try:
+        mime = detect_image_mime(data)
+    except ValidationError:
+        mime = None
+
+    if mime is not None:
+        processed = process_image(data, MediaKind.ATTACHMENT)
+        key = f"attachment/{user.id}/{uuid.uuid4().hex}.webp"
+        thumb_key = f"attachment/{user.id}/{uuid.uuid4().hex}-thumb.webp"
+        storage.save(key, processed.data)
+        storage.save(thumb_key, processed.thumbnail)
+        media = MediaFile(
+            owner_id=user.id,
+            kind=MediaKind.ATTACHMENT,
+            storage_key=key,
+            thumbnail_key=thumb_key,
+            original_name=(original_name or "")[:255] or None,
+            mime_type=processed.mime_type,
+            byte_size=len(processed.data),
+            width=processed.width,
+            height=processed.height,
+            checksum=hashlib.sha256(processed.data).hexdigest(),
+            visibility=media_visibility_for(user),
+        )
+        db.add(media)
+        db.flush()
+        return media
+
+    video_mime = detect_video_mime(data)
+    if len(data) > settings.media_max_video_mb * 1024 * 1024:
+        raise ValidationError(f"Videos must be smaller than {settings.media_max_video_mb} MB")
+    extension = ".mp4" if video_mime == "video/mp4" else ".webm"
+    key = f"attachment/{user.id}/{uuid.uuid4().hex}{extension}"
+    storage.save(key, data)
+    media = MediaFile(
+        owner_id=user.id,
+        kind=MediaKind.ATTACHMENT,
+        storage_key=key,
+        original_name=(original_name or "")[:255] or None,
+        mime_type=video_mime,
+        byte_size=len(data),
+        checksum=hashlib.sha256(data).hexdigest(),
+        visibility=media_visibility_for(user),
+    )
+    db.add(media)
+    db.flush()
+    return media
