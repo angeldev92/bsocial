@@ -88,9 +88,42 @@ def test_anonymous_viewer_is_restricted(client, scenario):
     body = client.get("/api/v1/users/owner_acc").json()
     assert body["restricted"] is True
     assert body["bio"] is None
-    # an anonymous visitor still cannot enumerate a private profile's followers
-    assert client.get("/api/v1/users/owner_acc/followers").status_code == 200
-    assert client.get("/api/v1/users/owner_acc/followers").json()["total"] == 1
+    assert body["profile"] is None
+    # an anonymous visitor cannot enumerate a private profile's followers either
+    assert client.get("/api/v1/users/owner_acc/followers").status_code == 403
+    assert client.get("/api/v1/users/owner_acc/following").status_code == 403
+
+
+def test_nested_profile_respects_birthday_visibility(client, scenario):
+    # public profile, birthday limited to followers: the nested profile object
+    # must not become a second, looser path to the same field.
+    client.patch(
+        "/api/v1/me/profile",
+        json={"visibility": "public", "birthday_visibility": "private"},
+        headers=scenario["headers"]["owner"],
+    )
+    for viewer in ("follower", "stranger"):
+        body = client.get("/api/v1/users/owner_acc", headers=scenario["headers"][viewer]).json()
+        assert body["profile"] is not None
+        assert body["birthday"] is None
+        assert body["profile"]["birthday"] is None
+    anonymous = client.get("/api/v1/users/owner_acc").json()
+    assert anonymous["profile"]["birthday"] is None
+    mine = client.get("/api/v1/users/owner_acc", headers=scenario["headers"]["owner"]).json()
+    assert mine["profile"]["birthday"] == "1990-01-01"
+
+
+def test_revoked_session_is_not_a_viewer(client, scenario):
+    # the owner stays private with a followers-only birthday, so "viewer" and
+    # "anonymous" stay distinguishable on both the profile and the follower list.
+    follower_headers = scenario["headers"]["follower"]
+    assert client.get("/api/v1/users/owner_acc", headers=follower_headers).json()["birthday"] == "1990-01-01"
+    assert client.get("/api/v1/users/owner_acc/followers", headers=follower_headers).status_code == 200
+
+    assert client.post("/api/v1/auth/logout", headers=follower_headers).status_code == 200
+    after = client.get("/api/v1/users/owner_acc", headers=follower_headers).json()
+    assert after["birthday"] is None
+    assert client.get("/api/v1/users/owner_acc/followers", headers=follower_headers).status_code == 403
 
 
 def test_access_changes_when_relationship_changes(client, scenario):
@@ -132,3 +165,27 @@ def test_directory_never_lists_blocked_accounts(client, scenario):
     usernames = {item["username"] for item in listing["items"]}
     assert "blocked_acc" not in usernames
     assert "stranger_acc" in usernames
+
+
+def test_list_access_matrix(client, scenario):
+    # private profile: the owner and an accepted follower may read both lists
+    for viewer in ("owner", "follower"):
+        assert client.get("/api/v1/users/owner_acc/followers", headers=scenario["headers"][viewer]).status_code == 200
+        assert client.get("/api/v1/users/owner_acc/following", headers=scenario["headers"][viewer]).status_code == 200
+    # a signed-in stranger and a blocked account may read neither
+    for viewer in ("stranger", "blocked"):
+        assert client.get("/api/v1/users/owner_acc/followers", headers=scenario["headers"][viewer]).status_code == 403
+        assert client.get("/api/v1/users/owner_acc/following", headers=scenario["headers"][viewer]).status_code == 403
+
+
+def test_block_closes_the_graph_of_a_public_profile(client, scenario):
+    # blocking denies the lists even when the profile itself is public
+    client.patch("/api/v1/me/profile", json={"visibility": "public"}, headers=scenario["headers"]["owner"])
+    blocked_headers = scenario["headers"]["blocked"]
+    assert client.get("/api/v1/users/owner_acc", headers=blocked_headers).json()["restricted"] is True
+    assert client.get("/api/v1/users/owner_acc/followers", headers=blocked_headers).status_code == 403
+    assert client.get("/api/v1/users/owner_acc/following", headers=blocked_headers).status_code == 403
+    # everyone else still reads the public profile and its lists
+    assert client.get("/api/v1/users/owner_acc", headers=scenario["headers"]["stranger"]).json()["restricted"] is False
+    assert client.get("/api/v1/users/owner_acc/followers", headers=scenario["headers"]["stranger"]).status_code == 200
+    assert client.get("/api/v1/users/owner_acc/followers").status_code == 200
