@@ -1,0 +1,85 @@
+# Running Bsocial on an Ubuntu laptop
+
+This is the local, single-machine setup. It is meant for one person (or a small
+trusted group on the same network), not for the public internet.
+
+## Start it
+
+```bash
+git clone https://github.com/burnmywallet/bsocial.git
+cd bsocial
+cp .env.example .env
+```
+
+Set a real secret in `.env` before the first start. The app refuses to boot with a
+placeholder:
+
+```bash
+python3 -c "import secrets; print('SECRET_KEY=' + secrets.token_urlsafe(48))" >> .env
+```
+
+```bash
+docker compose up -d --build
+docker compose ps            # wait until api and db are "healthy"
+```
+
+Open <http://localhost:8080>. The first account you register is a normal user; to
+make it an administrator:
+
+```bash
+docker compose exec api python -m app.cli promote <username>
+```
+
+## When the page shows 502 Bad Gateway
+
+502 means nginx is up and the API behind it is not answering. Work through this in
+order:
+
+```bash
+docker compose ps                       # is api "healthy"? is db "healthy"?
+docker compose logs --tail=200 api      # migrations, SECRET_KEY, database errors
+docker compose logs --tail=50 web       # nginx errors, upstream address
+```
+
+The three causes we have actually seen or designed against:
+
+1. **The API never finished starting.** `alembic upgrade head` runs on container
+   start; a wrong `DATABASE_URL` or a database that is not ready leaves the API
+   down. The compose file now has an `api` healthcheck and `web` waits for it, so a
+   fresh `docker compose up -d` should not race. Check the api logs first.
+2. **A stale upstream address.** nginx resolves `api` when it starts. If the api
+   container is recreated it gets a new address and nginx keeps the old one until
+   it is reloaded. `frontend/nginx.conf` now resolves through Docker's DNS on each
+   request, so this should self-heal within ten seconds; `docker compose restart web`
+   is the immediate workaround on an older checkout.
+3. **The container is up but the app is crashing per request.** That is in the api
+   logs as a traceback, not in nginx.
+
+If the logs do not show it, this pair usually does:
+
+```bash
+curl -i http://localhost:8080/api/v1/health
+docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready').read())"
+```
+
+## Things this setup deliberately does not do
+
+- No TLS. Traffic is plain HTTP on the machine and on the local network.
+- Email goes to the container log (`EMAIL_BACKEND=console`). Verification and reset
+  links are printed, not delivered. Set `EMAIL_BACKEND=smtp` and the SMTP settings
+  to send them for real.
+- Media is stored in the `media_data` volume. Back it up with the database.
+- One API process, so the websocket fan-out is in-process. That is correct for a
+  laptop and would need Redis pub/sub for more than one API replica.
+
+## Backup and restore
+
+```bash
+docker compose exec db pg_dump -U bsocial bsocial > bsocial-$(date +%F).sql
+docker run --rm -v bsocial_media_data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/media-$(date +%F).tar.gz -C /data .
+```
+
+Restore into a fresh stack: `docker compose down`, `docker compose up -d db`, then
+`docker compose exec -T db psql -U bsocial bsocial < bsocial-YYYY-MM-DD.sql`, restore
+the media archive into the volume, and `docker compose up -d`.
