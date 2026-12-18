@@ -9,7 +9,6 @@ from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUser, DbSession, OptionalUser
 from app.models import User
-from app.models.enums import ContainerRole
 from app.schemas.common import Message
 from app.schemas.content import FeedPage, PostCreate
 from app.schemas.groups import (
@@ -32,20 +31,10 @@ router = APIRouter(prefix="/groups", tags=["groups"])
 
 
 def _out(db, group, viewer, *, member_count: int | None = None) -> GroupOut:
-    role = group_service.role_of(db, group, viewer)
-    return GroupOut(
-        id=group.id,
-        slug=group.slug,
-        name=group.name,
-        description=group.description,
-        rules=group.rules,
-        privacy=group.privacy,
-        created_at=group.created_at,
-        member_count=member_count if member_count is not None else group_service.member_count(db, group),
-        my_role=role,
-        is_member=role is not None,
-        can_manage=role in {ContainerRole.OWNER, ContainerRole.ADMIN},
-    )
+    card = group_service.serialize(db, viewer, [group])[0]
+    if member_count is not None:
+        card = card.model_copy(update={"member_count": member_count})
+    return card
 
 
 @router.post("", response_model=GroupOut, status_code=status.HTTP_201_CREATED)

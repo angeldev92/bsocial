@@ -36,6 +36,7 @@ from app.models.enums import (
     UserRole,
 )
 from app.schemas.content import PostCreate
+from app.schemas.groups import GroupOut
 from app.services import audit, permissions
 
 MAX_NAME = 120
@@ -73,6 +74,29 @@ def validate_slug(slug: str) -> str:
     if cleaned in RESERVED_SLUGS:
         raise ValidationError("That group address is reserved")
     return cleaned
+
+
+def serialize(db: Session, viewer: User | None, groups: list[Group]) -> list[GroupOut]:
+    """One shape for a group, wherever it is returned from."""
+    out: list[GroupOut] = []
+    for group in groups:
+        role = role_of(db, group, viewer)
+        out.append(
+            GroupOut(
+                id=group.id,
+                slug=group.slug,
+                name=group.name,
+                description=group.description,
+                rules=group.rules,
+                privacy=group.privacy,
+                created_at=group.created_at,
+                member_count=member_count(db, group),
+                my_role=role,
+                is_member=role is not None,
+                can_manage=role in {ContainerRole.OWNER, ContainerRole.ADMIN},
+            )
+        )
+    return out
 
 
 def create_group(
@@ -373,11 +397,10 @@ def create_group_post(db: Session, author: User, group: Group, payload: PostCrea
     content = Content(
         container_id=group.container_id,
         author_id=author.id,
-        # A private group's posts are private: the group check gates them, and the
-        # visibility value keeps that true even if the group is read from elsewhere.
-        visibility=AudienceVisibility.PUBLIC
-        if group.privacy == GroupPrivacy.PUBLIC
-        else AudienceVisibility.PRIVATE,
+        # The group is the audience, not the post: a private group's post carries the
+        # ordinary public value and the container check is what keeps it inside the
+        # group. Marking it private would hide it from the group's own members.
+        visibility=AudienceVisibility.PUBLIC,
     )
     db.add(content)
     db.flush()

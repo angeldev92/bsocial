@@ -138,7 +138,13 @@ def delete_post(db: Session, user: User, post: Post) -> None:
 def feed(db: Session, viewer: User, *, scope: str = "following", limit: int = 20,
          cursor: str | None = None) -> tuple[list[Post], str | None]:
     limit = max(1, min(limit, MAX_PAGE))
-    stmt = select(Post).join(Content, Post.content_id == Content.id).where(Content.deleted_at.is_(None))
+    stmt = (
+        select(Post)
+        .join(Content, Post.content_id == Content.id)
+        .join(ContentContainer, ContentContainer.id == Content.container_id)
+        # The personal feed carries personal posts; a group's posts live in the group.
+        .where(Content.deleted_at.is_(None), ContentContainer.kind == ContainerKind.USER)
+    )
 
     if scope == "following":
         followed = select(Follow.following_id).where(
