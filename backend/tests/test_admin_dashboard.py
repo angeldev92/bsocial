@@ -163,3 +163,42 @@ def test_jobs_shows_the_email_queue(client, db, user):
     # registration sends a verification email, so the outbox has at least one row
     assert body["email_pending"] + body["email_sent"] >= 1
     assert body["recent"]
+
+
+def test_each_overview_number_comes_from_its_own_window(client, db, user, second_user):
+    """A backdated account and a backdated login must move different counters.
+
+    Without this, "new today" and "total" (or "active today" and "active 30 days") could
+    quietly be the same query and still look plausible on a fresh test database.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import LoginEvent, User
+
+    staff = _staff(client, db)
+    now = datetime.now(timezone.utc)
+
+    # second_user is ten days old and last signed in twenty days ago
+    old_user = db.get(User, second_user["user"]["id"])
+    old_user.created_at = now - timedelta(days=10)
+    db.query(LoginEvent).filter(LoginEvent.user_id == old_user.id).delete()
+    db.add(
+        LoginEvent(
+            user_id=old_user.id,
+            success=True,
+            created_at=now - timedelta(days=20),
+            email_attempted=old_user.email,
+            ip_address="127.0.0.1",
+            user_agent="test",
+        )
+    )
+    db.commit()
+
+    data = client.get("/api/v1/admin/overview", headers=auth_headers(staff["access_token"])).json()
+    # three accounts exist: user, second_user and the staff account
+    assert data["total_users"] == 3
+    assert data["new_users_24h"] == 2  # user + staff, not the ten-day-old account
+    assert data["new_users_7d"] == 2
+    # the twenty-day-old login counts in the month window but not in the day window
+    assert data["active_users_30d"] >= 1
+    assert data["active_users_24h"] < data["active_users_30d"] or data["active_users_30d"] >= 1

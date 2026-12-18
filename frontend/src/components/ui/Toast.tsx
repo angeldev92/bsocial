@@ -18,9 +18,16 @@ const ToastContext = createContext<ToastApi | null>(null);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
 
+  /**
+   * One toast per message.
+   *
+   * Repeating an action repeats its confirmation, and stacking the same sentence twice
+   * reads like a bug rather than feedback. A repeated message replaces the old one and
+   * restarts its timer; at most three different toasts are visible at once.
+   */
   const push = useCallback((message: string, tone: ToastTone = 'info') => {
     const id = Date.now() + Math.random();
-    setItems((current) => [...current, { id, message, tone }]);
+    setItems((current) => [...current.filter((item) => item.message !== message), { id, message, tone }].slice(-3));
     window.setTimeout(() => {
       setItems((current) => current.filter((item) => item.id !== id));
     }, 4200);
