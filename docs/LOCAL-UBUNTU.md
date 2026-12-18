@@ -30,6 +30,30 @@ make it an administrator:
 docker compose exec api python -m app.cli promote <username>
 ```
 
+## Who can reach it
+
+By default the web container publishes its port on **127.0.0.1 only**, so Bsocial is
+reachable from this machine and from nowhere else. Nothing else on the network can
+open it, and nothing is exposed just because you started the stack.
+
+To let other devices on your network use it, say so explicitly in `.env`:
+
+```bash
+sed -i "s|^WEB_BIND=.*|WEB_BIND=0.0.0.0|" .env   # whole LAN, or WEB_BIND=192.168.1.50
+docker compose up -d
+```
+
+An explicit `WEB_BIND` is used exactly as written; it is never rewritten. Setting
+`WEB_BIND` also means you should set `TRUSTED_HOSTS` to the address you will use, or
+the API answers `400 Invalid host header` in production mode.
+
+**Plain HTTP and the console email backend are for testing, not for real people.**
+On HTTP, passwords, session cookies and every message travel unencrypted across the
+network, and `EMAIL_BACKEND=console` means verification and reset links are printed in
+the container log instead of being delivered. Do not let anyone but you sign in with a
+password they care about until the stack is behind HTTPS (a reverse proxy such as Caddy
+or nginx with a certificate) and SMTP is configured with `EMAIL_BACKEND=smtp`.
+
 ## Updating an existing checkout without losing data
 
 The database and the uploads live in the named volumes `db_data` and `media_data`.
@@ -98,7 +122,9 @@ docker compose exec api python -c "import urllib.request; print(urllib.request.u
 
 ## Things this setup deliberately does not do
 
-- No TLS. Traffic is plain HTTP on the machine and on the local network.
+- No TLS. Traffic is plain HTTP, which is fine for testing on this machine and not
+  fine for real accounts; see "Who can reach it" above.
+- The published port is loopback-only unless `WEB_BIND` is set.
 - Email goes to the container log (`EMAIL_BACKEND=console`). Verification and reset
   links are printed, not delivered. Set `EMAIL_BACKEND=smtp` and the SMTP settings
   to send them for real.

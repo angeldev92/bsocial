@@ -50,7 +50,10 @@ services:
     build:
       context: ./frontend
     ports:
-      - "${WEB_PORT:-8080}:80"
+      # Loopback by default: a laptop install is not reachable from the local network
+      # unless its owner sets WEB_BIND. Use `WEB_BIND=0.0.0.0` for the whole LAN or
+      # `WEB_BIND=192.168.1.50` for one interface. An explicit value is never rewritten.
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
     depends_on:
       api:
         # Waiting for the healthcheck, not just the container start, is what stops
