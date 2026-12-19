@@ -33,35 +33,37 @@ function GroupCard({ group, onJoin }: { group: Group; onJoin: (group: Group) => 
   const { t } = useI18n();
   return (
     <article className="overflow-hidden rounded-2xl border bg-surface">
-      <div className="relative h-24">
+      <div className="h-24">
         <GroupCover group={group} />
-        <div className="absolute -bottom-7 start-4 h-16 w-16 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2">
-          {group.avatar ? (
-            <img src={group.avatar.url} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span className="grid h-full w-full place-items-center text-sm font-bold text-muted">
-              {group.name.slice(0, 2).toUpperCase()}
-            </span>
-          )}
-        </div>
-        <span className="absolute end-3 top-3 rounded-full bg-black/45 p-1.5 text-white">
-          {group.privacy === 'private' ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
-        </span>
       </div>
-      <div className="px-4 pb-4 pt-9">
-        <Link to={`/groups/${group.slug}`} className="block min-w-0">
-          <h3 className="truncate text-sm font-semibold">{group.name}</h3>
-          <p className="text-xs text-muted">
-            {group.privacy === 'private' ? t('groups.private') : t('groups.public')} ·{' '}
-            {t('groups.members', { count: group.member_count })}
-          </p>
-        </Link>
+      <div className="px-4 pb-4">
+        <div className="relative z-10 -mt-7 flex items-end gap-3">
+          <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2">
+            {group.avatar ? (
+              <img src={group.avatar.url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span className="grid h-full w-full place-items-center text-xs font-bold text-muted">
+                {group.name.slice(0, 2).toUpperCase()}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1 pb-1">
+            <Link to={`/groups/${group.slug}`} className="block">
+              <h3 className="break-words text-sm font-semibold">{group.name}</h3>
+            </Link>
+            <p className="flex items-center gap-1 text-xs text-muted">
+              {group.privacy === 'private' ? <Lock className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
+              {group.privacy === 'private' ? t('groups.private') : t('groups.public')} ·{' '}
+              {t('groups.members', { count: group.member_count })}
+            </p>
+          </div>
+        </div>
         {group.description ? (
-          <p className="mt-1 line-clamp-2 text-sm text-muted" dir="auto">
+          <p className="mt-2 line-clamp-2 text-sm text-muted" dir="auto">
             {group.description}
           </p>
         ) : null}
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-3">
           {group.is_member ? (
             <Link to={`/groups/${group.slug}`} className="btn btn-secondary btn-sm">
               {t('groups.open')}
@@ -281,14 +283,14 @@ export function GroupDetailPage() {
 
   return (
     <div className="space-y-4">
-      <header className="overflow-hidden rounded-2xl border bg-surface">
-        <div className="relative h-40 sm:h-56">
+      <header className="rounded-2xl border bg-surface">
+        <div className="relative h-40 overflow-hidden rounded-t-2xl sm:h-56">
           <GroupCover group={current} />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/60 to-transparent" />
         </div>
-        <div className="px-5 pb-0">
-          <div className="-mt-10 flex flex-wrap items-end gap-4 sm:-mt-12">
-            <div className="h-20 w-20 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2 sm:h-24 sm:w-24">
+        <div className="px-5">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="relative z-10 -mt-10 h-20 w-20 shrink-0 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2 sm:-mt-12 sm:h-24 sm:w-24">
               {current.avatar ? (
                 <img src={current.avatar.url} alt="" className="h-full w-full object-cover" />
               ) : (
@@ -297,8 +299,8 @@ export function GroupDetailPage() {
                 </span>
               )}
             </div>
-            <div className="min-w-0 flex-1 pb-1">
-              <h1 className="truncate text-xl font-semibold" dir="auto">
+            <div className="min-w-0 flex-1 pb-1 pt-2">
+              <h1 className="break-words text-xl font-semibold sm:truncate" dir="auto">
                 {current.name}
               </h1>
               <p className="text-xs text-muted">
@@ -311,7 +313,7 @@ export function GroupDetailPage() {
                 {t('groups.members', { count: current.member_count })} · {formatDate(current.created_at)}
               </p>
             </div>
-            <div className="flex items-center gap-2 pb-1">
+            <div className="flex w-full items-center gap-2 pb-1 sm:w-auto">
               {current.can_manage ? (
                 <Button variant="secondary" size="sm" onClick={() => setManaging(true)}>
                   <Settings2 className="h-4 w-4" />
@@ -333,7 +335,7 @@ export function GroupDetailPage() {
             </div>
           </div>
 
-          <nav className="mt-4 flex gap-1 overflow-x-auto border-b" role="tablist" aria-label={current.name}>
+          <nav className="mt-3 flex gap-1 overflow-x-auto border-b" role="tablist" aria-label={current.name}>
             {(
               [
                 ['discussion', t('groups.tab.discussion')],
@@ -351,7 +353,7 @@ export function GroupDetailPage() {
                 aria-selected={tab === key}
                 onClick={() => setTab(key)}
                 className={cn(
-                  '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors',
+                  '-mb-px shrink-0 border-b-2 px-2.5 py-2 text-[13px] font-medium transition-colors sm:px-3 sm:text-sm',
                   tab === key
                     ? 'border-[color:var(--accent)] text-[color:var(--text)]'
                     : 'border-transparent text-muted hover:text-[color:var(--text)]',

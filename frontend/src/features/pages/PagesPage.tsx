@@ -24,36 +24,40 @@ function PageCard({ page }: { page: SocialPage }) {
   const { t } = useI18n();
   return (
     <article className="overflow-hidden rounded-2xl border bg-surface">
-      <div className="relative h-20">
+      <div className="h-20">
         {page.cover ? (
           <img src={page.cover.url} alt="" className="h-full w-full object-cover" />
         ) : (
           <div className="h-full w-full" style={pageGradient(page)} aria-hidden />
         )}
-        <div className="absolute -bottom-6 start-4 h-14 w-14 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2">
-          {page.avatar ? (
-            <img src={page.avatar.url} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span
-              className="grid h-full w-full place-items-center text-sm font-bold text-white"
-              style={{ backgroundColor: page.accent }}
-              aria-hidden
-            >
-              {page.name.slice(0, 1).toUpperCase()}
-            </span>
-          )}
-        </div>
       </div>
-      <div className="px-4 pb-4 pt-8">
-        <Link to={`/pages/${page.slug}`} className="block truncate text-sm font-semibold">
-          {page.name}
-        </Link>
-        <p className="text-xs text-muted">
-          {t(`pages.category.${page.category}` as const)} ·{' '}
-          {page.follower_count === 1 ? t('pages.followerOne') : t('pages.followers', { count: page.follower_count })}
-        </p>
+      <div className="px-4 pb-4">
+        <div className="relative z-10 -mt-7 flex items-end gap-3">
+          <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2">
+            {page.avatar ? (
+              <img src={page.avatar.url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span
+                className="grid h-full w-full place-items-center text-sm font-bold text-white"
+                style={{ backgroundColor: page.accent }}
+                aria-hidden
+              >
+                {page.name.slice(0, 1).toUpperCase()}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1 pb-1">
+            <Link to={`/pages/${page.slug}`} className="block">
+              <h3 className="break-words text-sm font-semibold">{page.name}</h3>
+            </Link>
+            <p className="text-xs text-muted">
+              {t(`pages.category.${page.category}` as const)} ·{' '}
+              {page.follower_count === 1 ? t('pages.followerOne') : t('pages.followers', { count: page.follower_count })}
+            </p>
+          </div>
+        </div>
         {page.about ? (
-          <p className="mt-1 line-clamp-2 text-sm text-muted" dir="auto">
+          <p className="mt-2 line-clamp-2 text-sm text-muted" dir="auto">
             {page.about}
           </p>
         ) : null}
@@ -316,14 +320,14 @@ export function PageDetailPage() {
 
   return (
     <div className="space-y-4">
-      <section className="overflow-hidden rounded-2xl border bg-surface">
-        <div className="relative h-40 sm:h-56">
+      <section className="rounded-2xl border bg-surface">
+        <div className="relative h-40 overflow-hidden rounded-t-2xl sm:h-56">
           {page.cover ? (
             <img src={page.cover.url} alt="" className="h-full w-full object-cover" />
           ) : (
             <div className="h-full w-full" style={pageGradient(page)} aria-hidden />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/55 to-transparent" />
           {page.can_manage ? (
             <label className="absolute end-3 top-3 cursor-pointer rounded-full bg-black/50 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur">
               {t('pages.changeCover')}
@@ -341,8 +345,8 @@ export function PageDetailPage() {
           ) : null}
         </div>
         <div className="px-5 pb-4">
-          <div className="-mt-10 flex flex-wrap items-end gap-4 sm:-mt-12">
-            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2 sm:h-24 sm:w-24">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="relative z-10 -mt-10 h-20 w-20 shrink-0 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2 sm:-mt-12 sm:h-24 sm:w-24">
               {page.avatar ? (
                 <img src={page.avatar.url} alt="" className="h-full w-full object-cover" />
               ) : (
@@ -370,8 +374,8 @@ export function PageDetailPage() {
                 </label>
               ) : null}
             </div>
-            <div className="min-w-0 flex-1 pb-1">
-              <h1 className="truncate text-xl font-bold" dir="auto">
+            <div className="min-w-0 flex-1 pb-1 pt-2">
+              <h1 className="break-words text-xl font-bold sm:truncate" dir="auto">
                 {page.name}
               </h1>
               <p className="mt-0.5 text-xs text-muted">
@@ -390,7 +394,7 @@ export function PageDetailPage() {
                 {page.location ? <span className="text-muted">{page.location}</span> : null}
               </div>
             </div>
-            <div className="flex items-center gap-2 pb-1">
+            <div className="flex w-full items-center gap-2 pb-1 sm:w-auto">
               {page.my_role ? (
                 <span className="rounded-full border px-2 py-1 text-[11px] font-semibold text-muted">
                   {t(`pages.role.${page.my_role}` as const)}
