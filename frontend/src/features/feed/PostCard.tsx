@@ -21,6 +21,77 @@ const visibilityIcon = {
   private: Lock,
 } as const;
 
+function PostMedia({ media }: { media: Post['media'] }) {
+  const isVideo = (item: Post['media'][number]) => (item.mime_type ?? '').startsWith('video/');
+
+  if (media.length === 1) {
+    const item = media[0];
+    return (
+      <div className="mt-3 overflow-hidden rounded-xl border bg-black/20">
+        {isVideo(item) ? (
+          <video
+            src={item.url}
+            poster={item.thumbnail_url ?? undefined}
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-[520px] w-full bg-black object-contain"
+          />
+        ) : (
+          <img
+            src={item.url}
+            alt=""
+            loading="lazy"
+            width={item.width ?? undefined}
+            height={item.height ?? undefined}
+            style={item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined}
+            className="max-h-[560px] w-full object-cover"
+          />
+        )}
+      </div>
+    );
+  }
+
+  const tiles = media.slice(0, 4);
+  const hidden = media.length - tiles.length;
+  return (
+    <div
+      className={cn(
+        'mt-3 grid gap-1.5 overflow-hidden rounded-xl',
+        tiles.length === 2 ? 'grid-cols-2' : 'grid-cols-2',
+      )}
+    >
+      {tiles.map((item, index) => (
+        <div
+          key={item.id}
+          className={cn(
+            'relative overflow-hidden bg-black/20',
+            tiles.length === 3 && index === 0 ? 'row-span-2 h-full' : 'aspect-square',
+          )}
+        >
+          {isVideo(item) ? (
+            <video
+              src={item.url}
+              poster={item.thumbnail_url ?? undefined}
+              controls
+              playsInline
+              preload="metadata"
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <img src={item.url} alt="" loading="lazy" className="h-full w-full object-cover" />
+          )}
+          {hidden > 0 && index === tiles.length - 1 ? (
+            <span className="absolute inset-0 grid place-items-center bg-black/55 text-lg font-semibold text-white">
+              +{hidden}
+            </span>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PostCard({
   post,
   avatarUrl,
@@ -189,37 +260,37 @@ export function PostCard({
         </a>
       ) : null}
 
-      {post.media.length > 0 ? (
-        <div className={cn('mt-3 grid gap-2', post.media.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
-          {post.media.map((media) => (
-            <img
-              key={media.id}
-              src={media.url}
-              alt=""
-              loading="lazy"
-              width={media.width ?? undefined}
-              height={media.height ?? undefined}
-              style={
-                media.width && media.height ? { aspectRatio: `${media.width} / ${media.height}` } : undefined
-              }
-              className="max-h-96 w-full rounded-xl object-cover"
-            />
-          ))}
-        </div>
-      ) : null}
+      {post.media.length > 0 ? <PostMedia media={post.media} /> : null}
 
-      {reactionCount > 0 ? (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {REACTION_KINDS.filter((kind) => (reactionCounts[kind] ?? 0) > 0).map((kind) => (
-            <span
-              key={kind}
-              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted"
-            >
-              <span aria-hidden>{REACTION_GLYPHS[kind]}</span>
-              {reactionCounts[kind]}
-              <span className="sr-only">{t(`feed.reaction.${kind}`)}</span>
+      {reactionCount > 0 || post.comment_count > 0 ? (
+        <div className="mt-3 flex items-center gap-2 text-xs text-muted">
+          {reactionCount > 0 ? (
+            <span className="inline-flex items-center gap-1">
+              <span className="flex -space-x-1 rtl:space-x-reverse" aria-hidden>
+                {REACTION_KINDS.filter((kind) => (reactionCounts[kind] ?? 0) > 0)
+                  .slice(0, 3)
+                  .map((kind) => (
+                    <span key={kind} className="rounded-full bg-surface-2 px-1 text-[11px] leading-5">
+                      {REACTION_GLYPHS[kind]}
+                    </span>
+                  ))}
+              </span>
+              {reactionCount}
+              <span className="sr-only">{t('feed.reactionsLabel')}</span>
             </span>
-          ))}
+          ) : null}
+          {reactionCount > 0 && post.comment_count > 0 ? <span aria-hidden>·</span> : null}
+          {post.comment_count > 0 ? (
+            <button
+              type="button"
+              className="hover:underline"
+              onClick={() => setOpenComments(true)}
+            >
+              {post.comment_count === 1
+                ? t('feed.commentOne')
+                : t('feed.commentsCount', { count: post.comment_count })}
+            </button>
+          ) : null}
         </div>
       ) : null}
 

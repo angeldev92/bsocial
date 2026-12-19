@@ -375,7 +375,7 @@ export function PageDetailPage() {
               ) : null}
             </div>
             <div className="min-w-0 flex-1 pb-1 pt-2">
-              <h1 className="break-words text-xl font-bold sm:truncate" dir="auto">
+              <h1 className="break-words text-xl font-bold sm:truncate">
                 {page.name}
               </h1>
               <p className="mt-0.5 text-xs text-muted">
@@ -383,7 +383,7 @@ export function PageDetailPage() {
                 {page.follower_count === 1
                   ? t('pages.followerOne')
                   : t('pages.followers', { count: page.follower_count })}{' '}
-                · {t('pages.posts', { count: page.post_count })}
+                · {page.post_count === 1 ? t('pages.postOne') : t('pages.posts', { count: page.post_count })}
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
                 {page.website ? (

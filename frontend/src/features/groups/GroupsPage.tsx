@@ -54,7 +54,7 @@ function GroupCard({ group, onJoin }: { group: Group; onJoin: (group: Group) => 
             <p className="flex items-center gap-1 text-xs text-muted">
               {group.privacy === 'private' ? <Lock className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
               {group.privacy === 'private' ? t('groups.private') : t('groups.public')} ·{' '}
-              {t('groups.members', { count: group.member_count })}
+              {group.member_count === 1 ? t('groups.memberOne') : t('groups.members', { count: group.member_count })}
             </p>
           </div>
         </div>
@@ -300,7 +300,7 @@ export function GroupDetailPage() {
               )}
             </div>
             <div className="min-w-0 flex-1 pb-1 pt-2">
-              <h1 className="break-words text-xl font-semibold sm:truncate" dir="auto">
+              <h1 className="break-words text-xl font-semibold sm:truncate">
                 {current.name}
               </h1>
               <p className="text-xs text-muted">
@@ -310,7 +310,10 @@ export function GroupDetailPage() {
                   <Globe className="me-1 inline h-3 w-3" />
                 )}
                 {current.privacy === 'private' ? t('groups.private') : t('groups.public')} ·{' '}
-                {t('groups.members', { count: current.member_count })} · {formatDate(current.created_at)}
+                {current.member_count === 1
+                  ? t('groups.memberOne')
+                  : t('groups.members', { count: current.member_count })}{' '}
+                · {formatDate(current.created_at)}
               </p>
             </div>
             <div className="flex w-full items-center gap-2 pb-1 sm:w-auto">
