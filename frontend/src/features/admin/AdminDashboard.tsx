@@ -186,6 +186,20 @@ export function ModerationHistory() {
   );
 }
 
+/**
+ * The settings the dashboard knows how to name in the user's language.
+ *
+ * The API returns a label and a help line per setting, written in English by the backend.
+ * Anything listed here is shown in the interface language instead; a key this map does not
+ * know keeps the server's own words, so a new setting appears immediately and only its
+ * translation is missing.
+ */
+const SETTING_TEXT: Record<string, { label: string; help: string }> = {
+  registration_open: { label: 'admin.settingRegistrationOpen', help: 'admin.settingRegistrationOpenHelp' },
+  media_max_upload_mb: { label: 'admin.settingMediaMaxUploadMb', help: 'admin.settingMediaMaxUploadMbHelp' },
+  media_max_video_mb: { label: 'admin.settingMediaMaxVideoMb', help: 'admin.settingMediaMaxVideoMbHelp' },
+};
+
 export function PlatformSettings() {
   const { t } = useI18n();
   const toast = useToast();
@@ -215,11 +229,13 @@ export function PlatformSettings() {
       </h2>
       <p className="text-xs text-muted">{t('admin.settingsHint')}</p>
       <ul className="space-y-3">
-        {items.map((item) => (
+        {items.map((item) => {
+          const text = SETTING_TEXT[item.key];
+          return (
           <li key={item.key} className="rounded-xl border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-sm font-semibold" htmlFor={`setting-${item.key}`}>
-                {item.label}
+                {text ? t(text.label) : item.label}
               </label>
               {item.kind === 'bool' ? (
                 <input
@@ -241,9 +257,10 @@ export function PlatformSettings() {
                 />
               )}
             </div>
-            <p className="mt-1 text-xs text-muted">{item.help}</p>
+            <p className="mt-1 text-xs text-muted">{text ? t(text.help) : item.help}</p>
           </li>
-        ))}
+          );
+        })}
       </ul>
       <div className="flex justify-end">
         <Button size="sm" loading={save.isPending} disabled={pending === 0} onClick={() => save.mutate()}>

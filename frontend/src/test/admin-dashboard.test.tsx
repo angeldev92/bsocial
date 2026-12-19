@@ -178,6 +178,37 @@ describe('admin dashboard', () => {
     await waitFor(() => expect(saveSettingsMock).toHaveBeenCalledWith({ registration_open: false }));
   });
 
+  it('names the known platform settings in the interface language and leaves the rest to the server', async () => {
+    window.localStorage.setItem('bsocial.lang', 'ar');
+    settingsMock.mockResolvedValue({
+      items: [
+        {
+          key: 'registration_open',
+          kind: 'bool',
+          label: 'Registration open',
+          help: 'When off, new accounts cannot be created; existing accounts sign in normally.',
+          value: true,
+          min: null,
+          max: null,
+        },
+        {
+          key: 'a_setting_from_a_newer_server',
+          kind: 'bool',
+          label: 'Brand new switch',
+          help: 'A setting this build has no translation for.',
+          value: false,
+          min: null,
+          max: null,
+        },
+      ],
+    });
+    wrap(<PlatformSettings />);
+    expect(await screen.findByText('التسجيل مفتوح')).toBeInTheDocument();
+    expect(screen.getByText('Brand new switch')).toBeInTheDocument();
+    expect(screen.getByText('A setting this build has no translation for.')).toBeInTheDocument();
+    window.localStorage.removeItem('bsocial.lang');
+  });
+
   it('keeps a stored mail password out of the form and out of the save', async () => {
     wrap(<EmailSettings />);
     const password = (await screen.findByLabelText(/^password$/i)) as HTMLInputElement;
