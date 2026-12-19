@@ -110,6 +110,7 @@ export const dictionaries = {
       emailUnverifiedBanner: 'Your email is not confirmed yet. Some features stay limited until it is.',
     },
     feed: {
+      permalink: 'Open this post',
       inGroup: 'in',
       inPage: 'on',
       composerPlaceholder: "What's on your mind?",
@@ -409,6 +410,11 @@ export const dictionaries = {
       created: 'Story shared',
       error: 'Could not publish the story. Try again.',
     },
+    post: {
+      back: 'Back',
+      notFound: 'Post not found',
+      notFoundBody: 'It was deleted, or you cannot see it.',
+    },
     notifications: {
       title: 'Notifications',
       subtitle: 'Reactions, comments, follows and friend requests.',
@@ -422,6 +428,10 @@ export const dictionaries = {
       followed: 'started following you',
       friendRequest: 'sent you a friend request',
       friendAccepted: 'accepted your friend request',
+      messaged: 'sent you a message',
+      groupNew: 'New',
+      groupEarlier: 'Earlier',
+      filterAll: 'All',
       prefsTitle: 'Notification settings',
       prefsBody: 'Turn off the types you do not want to be told about.',
       inApp: 'In app',
@@ -825,6 +835,7 @@ export const dictionaries = {
       emailUnverifiedBanner: 'بريدك غير مؤكد بعد. بعض الميزات تفضل محدودة لحد ما تأكده.',
     },
     feed: {
+      permalink: 'افتح البوست ده',
       inGroup: 'في',
       inPage: 'على',
       composerPlaceholder: 'إيه اللي في دماغك؟',
@@ -1124,6 +1135,11 @@ export const dictionaries = {
       created: 'الستوري اتنشر',
       error: 'مش قادر أنشر الستوري. جرّب تاني.',
     },
+    post: {
+      back: 'رجوع',
+      notFound: 'البوست مش موجود',
+      notFoundBody: 'اتمسح، أو مش مسموح لك تشوفه.',
+    },
     notifications: {
       title: 'الإشعارات',
       subtitle: 'إعجابات، تعليقات، متابعات وطلبات صداقة.',
@@ -1137,6 +1153,10 @@ export const dictionaries = {
       followed: 'بدأ يتابعك',
       friendRequest: 'بعتلك طلب صداقة',
       friendAccepted: 'قبل طلب صداقتك',
+      messaged: 'بعتلك رسالة',
+      groupNew: 'جديد',
+      groupEarlier: 'أقدم',
+      filterAll: 'الكل',
       prefsTitle: 'إعدادات الإشعارات',
       prefsBody: 'اقفل الأنواع اللي مش عايز تتنبّه لها.',
       inApp: 'داخل التطبيق',

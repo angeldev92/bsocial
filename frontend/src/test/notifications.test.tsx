@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { I18nProvider } from '@/i18n';
 import { ToastProvider } from '@/components/ui/Toast';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
@@ -43,6 +43,29 @@ function wrap() {
         <ToastProvider>
           <MemoryRouter>
             <NotificationsPage />
+          </MemoryRouter>
+        </ToastProvider>
+      </I18nProvider>
+    </QueryClientProvider>,
+  );
+}
+
+function PostProbe() {
+  const { id } = useParams();
+  return <p>post {id}</p>;
+}
+
+function wrapWithRoutes() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <I18nProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/notifications']}>
+            <Routes>
+              <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/p/:id" element={<PostProbe />} />
+            </Routes>
           </MemoryRouter>
         </ToastProvider>
       </I18nProvider>
@@ -93,6 +116,109 @@ describe('notifications page', () => {
     await screen.findByText('Omar Fathy');
     await user.click(screen.getByRole('button', { name: /mark all as read/i }));
     await waitFor(() => expect(readAllMock).toHaveBeenCalled());
+  });
+
+  it('renders a message notification instead of dropping it', async () => {
+    listMock.mockResolvedValue({
+      items: [
+        {
+          id: 'n5',
+          type: 'message',
+          actor,
+          target_type: 'conversation',
+          target_id: 'c1',
+          payload: { excerpt: 'are you around?' },
+          read_at: null,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+      unread: 1,
+      limit: 30,
+      offset: 0,
+      has_more: false,
+    });
+    wrap();
+    expect(await screen.findByText(/are you around/)).toBeInTheDocument();
+    // The chip and the row both name the type; the row is the one carrying the excerpt.
+    expect(screen.getAllByText(/sent you a message/i).length).toBeGreaterThan(1);
+  });
+
+  it('splits new from earlier and opens the post a comment belongs to', async () => {
+    const user = userEvent.setup();
+    listMock.mockResolvedValue({
+      items: [
+        {
+          id: 'n1',
+          type: 'comment',
+          actor,
+          target_type: 'post',
+          target_id: 'p9',
+          payload: { excerpt: 'nice one', post_id: 'p9' },
+          read_at: null,
+          created_at: new Date().toISOString(),
+        },
+        {
+          id: 'n2',
+          type: 'follow',
+          actor,
+          target_type: 'user',
+          target_id: 'u2',
+          payload: null,
+          read_at: new Date().toISOString(),
+          created_at: new Date(Date.now() - 86_400_000).toISOString(),
+        },
+      ],
+      total: 2,
+      unread: 1,
+      limit: 30,
+      offset: 0,
+      has_more: false,
+    });
+    wrapWithRoutes();
+    expect(await screen.findByText('New')).toBeInTheDocument();
+    expect(screen.getByText('Earlier')).toBeInTheDocument();
+    const row = (await screen.findByText(/nice one/)).closest('button');
+    expect(row).not.toBeNull();
+    await user.click(row!);
+    expect(await screen.findByText('post p9')).toBeInTheDocument();
+  });
+
+  it('filters the list by type', async () => {
+    const user = userEvent.setup();
+    listMock.mockResolvedValue({
+      items: [
+        {
+          id: 'n1',
+          type: 'comment',
+          actor,
+          target_type: 'post',
+          target_id: 'p1',
+          payload: { excerpt: 'nice one' },
+          read_at: null,
+          created_at: new Date().toISOString(),
+        },
+        {
+          id: 'n2',
+          type: 'follow',
+          actor,
+          target_type: 'user',
+          target_id: 'u2',
+          payload: null,
+          read_at: null,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      total: 2,
+      unread: 2,
+      limit: 30,
+      offset: 0,
+      has_more: false,
+    });
+    wrap();
+    await screen.findByText(/nice one/);
+    await user.click(screen.getAllByRole('button', { name: /started following you/i })[0]);
+    await waitFor(() => expect(screen.queryByText(/nice one/)).toBeNull());
   });
 
   it('turns a notification type off from the settings list', async () => {

@@ -515,6 +515,7 @@ export type NotificationType =
   | 'reaction'
   | 'comment'
   | 'reply'
+  | 'message'
   | 'follow'
   | 'friend_request'
   | 'friend_accepted';
@@ -525,7 +526,7 @@ export interface AppNotification {
   actor: UserCard | null;
   target_type: string | null;
   target_id: string | null;
-  payload: { excerpt?: string } | null;
+  payload: { excerpt?: string; post_id?: string } | null;
   read_at: string | null;
   created_at: string;
 }

@@ -665,6 +665,11 @@ def _notify_comment(db: Session, user: User, content: Content, comment: Comment,
     from app.models.enums import NotificationType
     from app.services import notifications as notification_service
 
+    # A comment lives on a content row; the reader needs the post's own id to be taken to
+    # the post rather than to the top of the feed, so it is resolved once here.
+    post_id = db.scalar(select(Post.id).where(Post.content_id == content.id))
+    extra = {"post_id": str(post_id)} if post_id else {}
+
     notification_service.notify(
         db,
         recipient_id=content.author_id,
@@ -672,7 +677,9 @@ def _notify_comment(db: Session, user: User, content: Content, comment: Comment,
         kind=NotificationType.COMMENT,
         target_type=target_type,
         target_id=target_id,
-        payload={"excerpt": comment.body[:120]},
+        # The post id travels with the notification so the reader can be taken to the post
+        # itself rather than to the top of the feed.
+        payload={"excerpt": comment.body[:120], **extra},
     )
     if parent_id is not None:
         parent = db.get(Comment, parent_id)
@@ -684,5 +691,5 @@ def _notify_comment(db: Session, user: User, content: Content, comment: Comment,
                 kind=NotificationType.REPLY,
                 target_type="comment",
                 target_id=comment.id,
-                payload={"excerpt": comment.body[:120]},
+                payload={"excerpt": comment.body[:120], **extra},
             )

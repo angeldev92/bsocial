@@ -32,6 +32,8 @@ def test_reaction_and_comment_notify_the_author(client, user, second_user):
     assert all(item["actor"]["username"] == second_user["user"]["username"] for item in page["items"])
     comment = next(item for item in page["items"] if item["type"] == "comment")
     assert comment["payload"]["excerpt"] == "nice one"
+    # The post id travels with the notification so the reader can open the post itself.
+    assert comment["payload"]["post_id"] == post["id"]
 
 
 def test_reply_notifies_the_parent_author(client, user, second_user):
@@ -47,8 +49,11 @@ def test_reply_notifies_the_parent_author(client, user, second_user):
     )
     assert reply.status_code == 201
 
-    kinds = [item["type"] for item in _feed(client, second_user)["items"]]
+    feed = _feed(client, second_user)
+    kinds = [item["type"] for item in feed["items"]]
     assert "reply" in kinds
+    reply_item = next(item for item in feed["items"] if item["type"] == "reply")
+    assert reply_item["payload"]["post_id"] == post["id"]
 
 
 def test_your_own_actions_never_notify_you(client, user):

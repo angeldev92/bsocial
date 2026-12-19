@@ -274,6 +274,7 @@ export const api = {
       return rawRequest<FeedPage>(`/feed?${search.toString()}`);
     },
     saved: (limit = 20) => rawRequest<FeedPage>(`/feed/saved?limit=${limit}`),
+    post: (id: string) => rawRequest<Post>(`/posts/${id}`),
     create: (input: {
       body: string;
       visibility?: Visibility;

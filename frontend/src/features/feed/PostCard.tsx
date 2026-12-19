@@ -150,7 +150,9 @@ export function PostCard({
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-            <time dateTime={post.created_at}>{formatDateTime(post.created_at)}</time>
+            <Link to={`/p/${post.id}`} className="hover:underline" title={t('feed.permalink')}>
+              <time dateTime={post.created_at}>{formatDateTime(post.created_at)}</time>
+            </Link>
             <span aria-hidden>·</span>
             <span className="inline-flex items-center gap-1">
               <VisibilityIcon className="h-3 w-3" />

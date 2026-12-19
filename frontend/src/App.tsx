@@ -22,6 +22,7 @@ const ResetPasswordPage = lazy(() =>
 // Every screen after sign-in is its own chunk: the first paint carries the shell and the
 // landing page, not the feed, the editor, the dashboard and every settings form.
 const HomePage = lazy(() => import('@/features/home/HomePage').then((m) => ({ default: m.HomePage })));
+const PostPage = lazy(() => import('@/features/feed/PostPage').then((m) => ({ default: m.PostPage })));
 const DiscoverPage = lazy(() => import('@/features/people/DiscoverPage').then((m) => ({ default: m.DiscoverPage })));
 const FriendsPage = lazy(() => import('@/features/friends/FriendsPage').then((m) => ({ default: m.FriendsPage })));
 const NotificationsPage = lazy(() =>
@@ -82,6 +83,17 @@ export function App() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/p/:id"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <PostPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+
       <Route
         path="/discover"
         element={
