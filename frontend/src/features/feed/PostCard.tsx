@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Bookmark, Globe2, Heart, Lock, MessageCircle, Trash2, Users } from 'lucide-react';
+import { Bookmark, Globe2, Heart, Lock, MessageCircle, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useI18n } from '@/i18n';
-import { ReportDialog } from '@/features/moderation/ReportDialog';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
 import type { Post, ReactionKind } from '@/lib/types';
 import { REACTION_GLYPHS, REACTION_KINDS } from './reactions';
 import { CommentThread } from './CommentThread';
+import { PostOptionsMenu } from './PostOptionsMenu';
 import { StickerImage } from '@/features/stickers/StickerImage';
 
 const visibilityIcon = {
@@ -176,23 +176,7 @@ export function PostCard({
     onError: () => toast.push(t('feed.genericError'), 'error'),
   });
 
-  const hide = useMutation({
-    mutationFn: () => api.content.hide(post.id),
-    onSuccess: () => {
-      toast.push(t('feed.hidden'), 'info');
-      onRemoved(post.id);
-    },
-    onError: () => toast.push(t('feed.genericError'), 'error'),
-  });
 
-  const destroy = useMutation({
-    mutationFn: () => api.content.remove(post.id),
-    onSuccess: () => {
-      toast.push(t('feed.postDeleted'), 'success');
-      onRemoved(post.id);
-    },
-    onError: () => toast.push(t('feed.genericError'), 'error'),
-  });
 
   const VisibilityIcon = visibilityIcon[post.visibility];
 
@@ -232,19 +216,13 @@ export function PostCard({
             {post.edited_at ? <Badge tone="neutral">{t('feed.edited')}</Badge> : null}
           </div>
         </div>
-        {post.can_delete ? (
-          <button
-            type="button"
-            className="rounded-lg p-1.5 text-muted transition hover:bg-surface-2 hover:text-[color:var(--danger)]"
-            aria-label={t('feed.deletePost')}
-            title={t('feed.deletePost')}
-            onClick={() => {
-              if (window.confirm(t('feed.deleteConfirm'))) destroy.mutate();
-            }}
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        ) : null}
+        <PostOptionsMenu
+          post={post}
+          displayName={displayName}
+          saved={saved}
+          onSavedChange={setSaved}
+          onRemoved={onRemoved}
+        />
       </header>
 
       <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.body}</p>
@@ -360,16 +338,6 @@ export function PostCard({
           <Bookmark className={cn('h-4 w-4', saved && 'fill-current')} />
           {saved ? t('feed.saved') : t('feed.save')}
         </Button>
-        <div className="ms-auto flex flex-wrap items-center gap-1">
-          <ReportDialog targetType="post" targetId={post.id} label={displayName} />
-          <button
-            type="button"
-            className="rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-surface-2"
-            onClick={() => hide.mutate()}
-          >
-            {t('feed.hide')}
-          </button>
-        </div>
       </footer>
 
       {openComments ? <CommentThread postId={post.id} avatarUrl={avatarUrl} displayName={displayName} /> : null}

@@ -30,10 +30,12 @@ export function ReportDialog({
   targetType,
   targetId,
   label,
+  asMenuItem = false,
 }: {
   targetType: ReportTarget;
   targetId: string;
   label: string;
+  asMenuItem?: boolean;
 }) {
   const { t } = useI18n();
   const toast = useToast();
@@ -55,11 +57,16 @@ export function ReportDialog({
     <>
       <button
         type="button"
-        className="rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-surface-2"
+        role={asMenuItem ? 'menuitem' : undefined}
+        className={
+          asMenuItem
+            ? 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-surface-2'
+            : 'rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-surface-2'
+        }
         onClick={() => setOpen(true)}
         aria-label={t('reports.reportLabel', { target: label })}
       >
-        <Flag className="inline h-3.5 w-3.5 align-[-2px]" /> {t('reports.report')}
+        <Flag className={asMenuItem ? 'h-4 w-4' : 'inline h-3.5 w-3.5 align-[-2px]'} /> {t('reports.report')}
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} title={t('reports.title')}>
