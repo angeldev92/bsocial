@@ -23,10 +23,12 @@ class GroupCreate(BaseModel):
 class MessageCreate(BaseModel):
     body: str = Field(default="", max_length=4000)
     media_id: uuid.UUID | None = None
+    sticker_id: str | None = Field(default=None, max_length=64)
 
 
 class MessageOut(BaseModel):
     id: uuid.UUID
+    sticker_id: str | None = None
     conversation_id: uuid.UUID
     sender: UserCard
     body: str

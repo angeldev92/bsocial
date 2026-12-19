@@ -7,6 +7,7 @@ export interface LiveMessage {
   sender_id: string;
   body: string;
   media_id: string | null;
+  sticker_id?: string | null;
   created_at: string;
 }
 

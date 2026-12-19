@@ -403,10 +403,10 @@ export const api = {
       if (params.before) search.set('before', params.before);
       return rawRequest<MessagePage>(`/conversations/${id}/messages?${search.toString()}`);
     },
-    send: (id: string, body: string, mediaId?: string | null) =>
+    send: (id: string, body: string, mediaId?: string | null, stickerId?: string | null) =>
       rawRequest<MessageOut>(`/conversations/${id}/messages`, {
         method: 'POST',
-        body: { body, media_id: mediaId ?? null },
+        body: { body, media_id: mediaId ?? null, sticker_id: stickerId ?? null },
       }),
     markRead: (id: string) => rawRequest<{ message: string }>(`/conversations/${id}/read`, { method: 'POST' }),
     requests: (direction: 'incoming' | 'outgoing' = 'incoming', limit = 20) =>

@@ -35,6 +35,17 @@ vi.mock('@/lib/api', () => ({
       accept: (...args: unknown[]) => acceptMock(...args),
       decline: (...args: unknown[]) => declineMock(...args),
     },
+    stickers: {
+      list: () =>
+        Promise.resolve({
+          set: 'fluent-color',
+          licence: 'MIT',
+          source: 'test',
+          items: [
+            { id: '1f389', name: 'party popper', group: 'Activities', url: '/stickers/1f389.svg' },
+          ],
+        }),
+    },
   },
 }));
 
@@ -217,11 +228,30 @@ describe('messages page', () => {
     expect(screen.queryByText(/choose a conversation/i)).not.toBeInTheDocument();
   });
 
+  it('puts an emoji into the draft at the caret', async () => {
+    wrap();
+    await screen.findByText('first message');
+    const field = screen.getByPlaceholderText(/write a message/i) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'hello' } });
+    fireEvent.click(screen.getByRole('button', { name: /^emoji$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: '🎉' }));
+    expect(field.value).toBe('hello🎉');
+  });
+
+  it('sends a sticker as a message of its own', async () => {
+    wrap();
+    await screen.findByText('first message');
+    fireEvent.click(screen.getByRole('button', { name: /stickers/i }));
+    const sticker = await screen.findByRole('button', { name: /party/i });
+    fireEvent.click(sticker);
+    await waitFor(() => expect(sendMock).toHaveBeenCalledWith('c1', '', null, '1f389'));
+  });
+
   it('sends the draft over the API', async () => {
     wrap();
     await screen.findByText('first message');
     fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'hello there' } });
     fireEvent.submit(screen.getByRole('button', { name: /send/i }).closest('form')!);
-    await waitFor(() => expect(sendMock).toHaveBeenCalledWith('c1', 'hello there'));
+    await waitFor(() => expect(sendMock).toHaveBeenCalledWith('c1', 'hello there', null, null));
   });
 });

@@ -28,6 +28,7 @@ from app.services import audit
 from app.services import friends as friend_service
 from app.services import notifications as notification_service
 from app.services import profiles as profile_service
+from app.services import stickers as sticker_service
 
 MAX_BODY = 4000
 MAX_PAGE = 50
@@ -291,7 +292,12 @@ def list_messages(
 
 
 def send_message(
-    db: Session, user: User, conversation: Conversation, body: str, media_id: uuid.UUID | None
+    db: Session,
+    user: User,
+    conversation: Conversation,
+    body: str,
+    media_id: uuid.UUID | None,
+    sticker_id: str | None = None,
 ) -> Message:
     participant = _active_participant(db, conversation.id, user.id)
     if participant is None:
@@ -305,8 +311,11 @@ def send_message(
             raise ConflictError("Wait for an answer before sending again")
 
     text = (body or "").strip()
-    if not text and media_id is None:
-        raise ValidationError("A message needs some text or a file")
+    sticker = (sticker_id or "").strip() or None
+    if sticker is not None and not sticker_service.exists(sticker):
+        raise ValidationError("That sticker is not in the catalogue")
+    if not text and media_id is None and sticker is None:
+        raise ValidationError("A message needs some text, a file or a sticker")
     if len(text) > MAX_BODY:
         raise ValidationError(f"Messages must be {MAX_BODY} characters or fewer")
     if media_id is not None:
@@ -322,7 +331,9 @@ def send_message(
             if other_id != user.id and profile_service.is_blocked_between(db, user.id, other_id):
                 raise ForbiddenError("You cannot message this account")
 
-    message = Message(conversation_id=conversation.id, sender_id=user.id, body=text, media_id=media_id)
+    message = Message(
+        conversation_id=conversation.id, sender_id=user.id, body=text, media_id=media_id, sticker_id=sticker
+    )
     db.add(message)
     conversation.last_message_at = now()
     participant.last_read_at = conversation.last_message_at

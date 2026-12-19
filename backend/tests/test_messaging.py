@@ -192,3 +192,60 @@ def test_new_message_notifies_the_other_participant(client, user, second_user):
 def test_conversations_require_authentication(client):
     assert client.get("/api/v1/conversations").status_code == 401
     assert client.post("/api/v1/conversations", json={"username": "x"}).status_code == 401
+
+
+def test_a_message_can_be_a_sticker(client, user, second_user):
+    from tests.conftest import befriend
+
+    befriend(client, user, second_user)
+    conversation = client.post(
+        "/api/v1/conversations",
+        json={"username": user["user"]["username"]},
+        headers=auth_headers(second_user["access_token"]),
+    ).json()
+
+    from app.services import stickers
+
+    sticker = stickers.items()[0]["id"]
+    sent = client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages",
+        json={"sticker_id": sticker},
+        headers=auth_headers(second_user["access_token"]),
+    )
+    assert sent.status_code == 201, sent.text
+    assert sent.json()["sticker_id"] == sticker
+    assert sent.json()["body"] == ""
+
+
+def test_a_sticker_that_is_not_in_the_catalogue_is_refused(client, user, second_user):
+    from tests.conftest import befriend
+
+    befriend(client, user, second_user)
+    conversation = client.post(
+        "/api/v1/conversations",
+        json={"username": user["user"]["username"]},
+        headers=auth_headers(second_user["access_token"]),
+    ).json()
+    refused = client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages",
+        json={"sticker_id": "not-a-real-sticker"},
+        headers=auth_headers(second_user["access_token"]),
+    )
+    assert refused.status_code == 422, refused.text
+
+
+def test_an_empty_message_is_still_refused(client, user, second_user):
+    from tests.conftest import befriend
+
+    befriend(client, user, second_user)
+    conversation = client.post(
+        "/api/v1/conversations",
+        json={"username": user["user"]["username"]},
+        headers=auth_headers(second_user["access_token"]),
+    ).json()
+    refused = client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages",
+        json={"body": "   "},
+        headers=auth_headers(second_user["access_token"]),
+    )
+    assert refused.status_code == 422, refused.text

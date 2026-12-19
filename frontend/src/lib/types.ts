@@ -599,6 +599,7 @@ export interface MessageOut {
   conversation_id: string;
   sender: UserCard;
   body: string;
+  sticker_id?: string | null;
   media: Media | null;
   created_at: string;
   is_mine: boolean;

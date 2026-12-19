@@ -71,6 +71,8 @@ class Message(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     media_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("media_files.id", ondelete="SET NULL")
     )
+    # A catalogue id, not a media row: the artwork ships with the frontend build.
+    sticker_id: Mapped[str | None] = mapped_column(String(64))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (

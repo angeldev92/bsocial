@@ -63,6 +63,7 @@ def _message_out(db, message, viewer) -> MessageOut:
         conversation_id=message.conversation_id,
         sender=profile_service.card_for(db, sender, viewer),
         body=message.body,
+        sticker_id=message.sticker_id,
         media=_media(db, message),
         created_at=message.created_at,
         is_mine=viewer is not None and message.sender_id == viewer.id,
@@ -188,7 +189,9 @@ async def send_message(
     # Sending is cheap for the sender and expensive for the recipient; cap the rate.
     enforce(f"messages:{user.id}", limit=settings.rate_limit_messages_per_minute, window_seconds=60)
     conversation = messaging_service.get_conversation(db, conversation_id, user)
-    message = messaging_service.send_message(db, user, conversation, payload.body, payload.media_id)
+    message = messaging_service.send_message(
+        db, user, conversation, payload.body, payload.media_id, payload.sticker_id
+    )
     out = _message_out(db, message, user)
     # Live delivery to anyone with the conversation open. The socket layer reuses the
     # same service, so a message sent over HTTP and one sent over the socket are equal.

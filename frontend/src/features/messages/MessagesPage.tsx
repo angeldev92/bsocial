@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Check, Plus, Send, X } from 'lucide-react';
+import { ArrowLeft, Check, Paperclip, Plus, Send, Smile, Sticker, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -12,11 +12,14 @@ import { useI18n } from '@/i18n';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
-import type { ConversationOut } from '@/lib/types';
+import type { ConversationOut, Sticker as StickerType } from '@/lib/types';
+import { StickerImage } from '@/features/stickers/StickerImage';
+import { StickerPicker } from '@/features/stickers/StickerPicker';
+import { EmojiPicker } from './EmojiPicker';
 import { useMessagesSocket, type LiveMessage, type SocketEvent } from './useMessagesSocket';
 
 export function MessagesPage() {
-  const { t, formatDateTime } = useI18n();
+  const { t, lang, formatDateTime } = useI18n();
   const { user, status } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -25,8 +28,17 @@ export function MessagesPage() {
   const [typingFrom, setTypingFrom] = useState<string | null>(null);
   const [live, setLive] = useState<LiveMessage[]>([]);
   const [picking, setPicking] = useState(false);
+  const [pane, setPane] = useState<'list' | 'thread'>('list');
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const emojiButton = useRef<HTMLButtonElement | null>(null);
+  const stickerButton = useRef<HTMLButtonElement | null>(null);
+  const attachInput = useRef<HTMLInputElement | null>(null);
+  const draftInput = useRef<HTMLInputElement | null>(null);
 
   const inbox = useQuery({ queryKey: ['conversations'], queryFn: () => api.conversations.list(30) });
+  const catalogue = useQuery({ queryKey: ['stickers'], queryFn: () => api.stickers.list(), staleTime: Infinity });
   const requests = useQuery({
     queryKey: ['message-requests', 'incoming'],
     queryFn: () => api.conversations.requests('incoming', 20),
@@ -107,7 +119,8 @@ export function MessagesPage() {
   });
 
   const sendMessage = useMutation({
-    mutationFn: (body: string) => api.conversations.send(active!, body),
+    mutationFn: (input: { body: string; mediaId?: string | null; stickerId?: string | null }) =>
+      api.conversations.send(active!, input.body, input.mediaId ?? null, input.stickerId ?? null),
     onSuccess: () => {
       setDraft('');
       // The server also echoes the message over the socket; refetching keeps the
@@ -130,6 +143,44 @@ export function MessagesPage() {
     'is_mine' in message ? message.is_mine : message.sender_id === user?.id,
   ).length;
   const canWrite = !isRequest || (requestIsMine && mineCount === 0);
+
+  function openConversation(id: string) {
+    setActiveId(id);
+    setPane('thread');
+  }
+
+  function insertEmoji(emoji: string) {
+    const field = draftInput.current;
+    if (!field) {
+      setDraft((current) => current + emoji);
+      return;
+    }
+    const start = field.selectionStart ?? draft.length;
+    const end = field.selectionEnd ?? draft.length;
+    setDraft(draft.slice(0, start) + emoji + draft.slice(end));
+    requestAnimationFrame(() => {
+      field.focus();
+      field.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  }
+
+  async function attachFile(file: File) {
+    if (!active) return;
+    setAttaching(true);
+    try {
+      const media = await api.content.uploadAttachment(file);
+      sendMessage.mutate({ body: draft.trim(), mediaId: media.id });
+    } catch (error) {
+      toast.push(error instanceof ApiError ? error.message : t('messages.error'), 'error');
+    } finally {
+      setAttaching(false);
+    }
+  }
+
+  function sendSticker(sticker: StickerType) {
+    setStickerOpen(false);
+    sendMessage.mutate({ body: '', stickerId: sticker.id });
+  }
 
   function label(item: ConversationOut): string {
     if (item.title) return item.title;
@@ -163,8 +214,8 @@ export function MessagesPage() {
         ) : null}
       </header>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
-        <section className="card divide-y overflow-hidden">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr] xl:grid-cols-[320px_1fr_260px]">
+        <section className={cn('card divide-y overflow-hidden', pane === 'thread' ? 'hidden lg:block' : 'block')}>
           {(requests.data?.items.length ?? 0) > 0 ? (
             <div className="bg-surface-2/60">
               <p className="px-4 pt-3 text-[11px] font-bold uppercase tracking-wide text-muted">
@@ -177,7 +228,7 @@ export function MessagesPage() {
                     <li key={item.id} className={cn('px-3 py-2', item.id === active && 'bg-surface-2')}>
                       <button
                         type="button"
-                        onClick={() => setActiveId(item.id)}
+                        onClick={() => openConversation(item.id)}
                         className="flex w-full items-center gap-2 text-start"
                       >
                         <Avatar src={other?.avatar_url ?? null} name={label(item)} size="sm" />
@@ -223,7 +274,7 @@ export function MessagesPage() {
                     <li key={item.id}>
                       <button
                         type="button"
-                        onClick={() => setActiveId(item.id)}
+                        onClick={() => openConversation(item.id)}
                         className={cn(
                           'flex w-full items-center gap-2 px-3 py-2 text-start hover:bg-surface-2',
                           item.id === active && 'bg-surface-2',
@@ -266,7 +317,7 @@ export function MessagesPage() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveId(item.id)}
+                  onClick={() => openConversation(item.id)}
                   className={cn(
                     'flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-surface-2',
                     item.id === active && 'bg-surface-2',
@@ -293,7 +344,7 @@ export function MessagesPage() {
         </section>
 
         {!conversation && !hasThreads ? null : (
-        <section className="card flex min-h-[420px] flex-col">
+        <section className={cn('card flex min-h-[520px] flex-col', pane === 'list' ? 'hidden lg:flex' : 'flex')}>
           {!conversation ? (
             // With threads to choose from, the empty pane says what to do next.
             <div className="flex flex-1 items-center justify-center p-6">
@@ -302,7 +353,15 @@ export function MessagesPage() {
           ) : (
             <>
               <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPane('list')}
+                    className="btn btn-ghost btn-sm lg:hidden"
+                    aria-label={t('messages.back')}
+                  >
+                    <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+                  </button>
                   <Avatar
                     src={conversation.participants.find((person) => person.id !== user?.id)?.avatar_url ?? null}
                     name={label(conversation)}
@@ -351,21 +410,48 @@ export function MessagesPage() {
 
               <div className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
                 {messages.isLoading ? <Skeleton className="h-16 w-full" /> : null}
-                {shown.map((message) => {
+                {shown.map((message, index) => {
                   const mine = 'is_mine' in message ? message.is_mine : message.sender_id === user?.id;
                   const body = message.body;
+                  const media = 'media' in message ? message.media : null;
+                  const stickerId = message.sticker_id ?? null;
+                  const sticker = stickerId
+                    ? (catalogue.data?.items.find((entry) => entry.id === stickerId) ?? null)
+                    : null;
+                  const day = new Date(message.created_at).toDateString();
+                  const previous = index > 0 ? new Date(shown[index - 1].created_at).toDateString() : null;
                   return (
-                    <div key={message.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
-                      <div
-                        className={cn(
-                          'max-w-[80%] rounded-2xl px-3 py-2 text-sm',
-                          mine ? 'bg-[color:var(--primary)] text-white' : 'bg-surface-2',
-                        )}
-                      >
-                        <p className="whitespace-pre-wrap break-words">{body}</p>
-                        <time className="mt-1 block text-[10px] opacity-70" dateTime={message.created_at}>
-                          {formatDateTime(message.created_at)}
-                        </time>
+                    <div key={message.id} className="space-y-2">
+                      {day !== previous ? (
+                        <p className="py-1 text-center text-[11px] font-semibold text-muted">
+                          {new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'short' }).format(
+                            new Date(message.created_at),
+                          )}
+                        </p>
+                      ) : null}
+                      <div className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
+                        <div
+                          className={cn(
+                            'max-w-[80%] rounded-2xl px-3 py-2 text-sm',
+                            sticker ? 'bg-transparent p-0' : mine ? 'bg-[color:var(--primary)] text-white' : 'bg-surface-2',
+                          )}
+                        >
+                          {sticker ? (
+                            <StickerImage sticker={sticker} />
+                          ) : media ? (
+                            media.kind === 'image' ? (
+                              <img src={media.url} alt="" className="mb-1 max-h-64 rounded-xl object-contain" />
+                            ) : (
+                              <a href={media.url} target="_blank" rel="noreferrer" className="underline">
+                                {t('messages.attachment')}
+                              </a>
+                            )
+                          ) : null}
+                          {body ? <p className="whitespace-pre-wrap break-words">{body}</p> : null}
+                          <time className="mt-1 block text-[10px] opacity-70" dateTime={message.created_at}>
+                            {formatDateTime(message.created_at)}
+                          </time>
+                        </div>
                       </div>
                     </div>
                   );
@@ -376,15 +462,80 @@ export function MessagesPage() {
               </div>
 
               <form
-                className="flex items-center gap-2 border-t px-4 py-3"
+                className="flex items-center gap-1.5 border-t px-3 py-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   const text = draft.trim();
                   if (!text || !canWrite) return;
-                  sendMessage.mutate(text);
+                  sendMessage.mutate({ body: text });
                 }}
               >
                 <input
+                  ref={attachInput}
+                  type="file"
+                  className="hidden"
+                  accept="image/*,video/*"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (file) void attachFile(file);
+                  }}
+                />
+                <div className="relative flex items-center gap-1">
+                  <button
+                    ref={emojiButton}
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={t('messages.emoji')}
+                    aria-expanded={emojiOpen}
+                    disabled={!canWrite}
+                    onClick={() => {
+                      setEmojiOpen((open) => !open);
+                      setStickerOpen(false);
+                    }}
+                  >
+                    <Smile className="h-4 w-4" />
+                  </button>
+                  <button
+                    ref={stickerButton}
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={t('messages.sticker')}
+                    aria-expanded={stickerOpen}
+                    disabled={!canWrite}
+                    onClick={() => {
+                      setStickerOpen((open) => !open);
+                      setEmojiOpen(false);
+                    }}
+                  >
+                    <Sticker className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={t('messages.attach')}
+                    disabled={!canWrite || attaching}
+                    onClick={() => attachInput.current?.click()}
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </button>
+                  {emojiOpen ? (
+                    <EmojiPicker
+                      onSelect={(emoji) => insertEmoji(emoji)}
+                      onClose={() => setEmojiOpen(false)}
+                      ignoreRef={emojiButton}
+                    />
+                  ) : null}
+                  {stickerOpen ? (
+                    <StickerPicker
+                      onSelect={sendSticker}
+                      onClose={() => setStickerOpen(false)}
+                      ignoreRef={stickerButton}
+                    />
+                  ) : null}
+                </div>
+                <input
+                  ref={draftInput}
                   className="input flex-1 py-1.5 text-sm disabled:opacity-60"
                   placeholder={canWrite ? t('messages.placeholder') : t('messages.requestWaiting')}
                   value={draft}
@@ -400,15 +551,59 @@ export function MessagesPage() {
                   size="sm"
                   loading={sendMessage.isPending}
                   disabled={!canWrite || !draft.trim()}
+                  aria-label={t('messages.send')}
                 >
-                  <Send className="h-3.5 w-3.5" />
-                  {t('messages.send')}
+                  <Send className="h-3.5 w-3.5 rtl:rotate-180" />
                 </Button>
               </form>
             </>
           )}
         </section>
         )}
+
+        {/* The third column: who this is, and the one thing worth doing from here. */}
+        {conversation ? (
+          <aside className="card hidden h-fit p-4 xl:block">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('messages.details')}</h2>
+            <div className="mt-3 flex flex-col items-center text-center">
+              <Avatar
+                src={conversation.participants.find((person) => person.id !== user?.id)?.avatar_url ?? null}
+                name={label(conversation)}
+                size="lg"
+              />
+              <p className="mt-2 text-sm font-semibold">{label(conversation)}</p>
+              {conversation.kind === 'direct' ? (
+                <p className="text-xs text-muted">
+                  @{conversation.participants.find((person) => person.id !== user?.id)?.username}
+                </p>
+              ) : (
+                <p className="text-xs text-muted">
+                  {t('messages.members', { count: conversation.participants.length })}
+                </p>
+              )}
+              {conversation.kind === 'direct' ? (
+                <Link
+                  to={`/u/${conversation.participants.find((person) => person.id !== user?.id)?.username}`}
+                  className="btn btn-secondary btn-sm mt-3"
+                >
+                  {t('messages.openProfile')}
+                </Link>
+              ) : null}
+            </div>
+            <dl className="mt-4 space-y-2 border-t pt-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">{t('messages.status')}</dt>
+                <dd className="font-semibold">{connected ? t('messages.online') : t('messages.offline')}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">{t('messages.requestState')}</dt>
+                <dd className="font-semibold">
+                  {isRequest ? t('messages.requestWaiting') : t('messages.accepted')}
+                </dd>
+              </div>
+            </dl>
+          </aside>
+        ) : null}
       </div>
     </div>
   );
