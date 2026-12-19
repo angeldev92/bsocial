@@ -85,6 +85,11 @@ reviewed by reading it says so.
   `scripts/restore.sh` puts them back. Both are written and reviewed but have not been
   run in this environment (no Docker daemon); run them once on the target host before
   trusting them.
+- **Rolling a migration back**: `alembic downgrade` is not always a clean undo. The
+  sticker revision (`8f3c1d2a9b47`) refuses to run when the database holds a post whose
+  only content is a sticker, because the pre-sticker schema cannot store one; it counts
+  the rows, prints the `SELECT` that lists them and rolls back untouched. Give those
+  posts text or delete them first. Read a downgrade's output before assuming it ran.
 
 ## Known gaps before real users
 

@@ -17,3 +17,4 @@
 | Media on a local volume | A second API node cannot see another's uploads | Storage goes through `media_service.storage`; object storage is the change, not yet made | Documented gap |
 | No metrics or tracing | Incidents are diagnosed from logs alone | JSON logs with request ids, `/health` and `/health/ready`, admin system health; a metrics endpoint is not built | Documented gap |
 | Plain HTTP by default | Cookies and passwords on the wire | Compose binds to loopback and serves HTTP; TLS belongs to a proxy in front, with `REFRESH_COOKIE_SECURE=true` and `HSTS_ENABLED=true` | Operator step |
+| Rolling back the sticker migration | `alembic downgrade` stops on a database that holds sticker-only posts | `8f3c1d2a9b47` counts those rows and refuses before touching anything, printing the `SELECT` that lists them; give them text or delete them, then run the downgrade again. A refused downgrade changes nothing | Documented, tested |

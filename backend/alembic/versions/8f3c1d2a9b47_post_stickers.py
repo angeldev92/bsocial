@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
+from alembic.util import CommandError
 
 revision = "8f3c1d2a9b47"
 down_revision = "38bca0238587"
@@ -37,14 +38,18 @@ def downgrade() -> None:
     do with them. The transaction rolls back, so a refused downgrade changes nothing.
     """
     op.drop_constraint(CONSTRAINT, "posts", type_="check")
+    pending = "SELECT id, content_id FROM posts WHERE length(body) = 0 AND sticker_id IS NOT NULL"
     sticker_only = op.get_bind().execute(
-        sa.text("SELECT count(*) FROM posts WHERE length(body) = 0 AND sticker_id IS NOT NULL")
+        sa.text(f"SELECT count(*) FROM ({pending}) AS pending")
     ).scalar_one()
     if sticker_only:
-        raise RuntimeError(
+        # CommandError rather than RuntimeError: alembic prints it as one message instead of
+        # a traceback, which is what an operator needs to read at that moment.
+        raise CommandError(
             f"Downgrade stopped: {sticker_only} row(s) in posts are a sticker with no text, "
             "which the pre-sticker schema cannot store. Give them text or delete them, then run "
-            "the downgrade again. Nothing was changed."
+            "the downgrade again. Nothing was changed. Find them with:\n"
+            f"  {pending};"
         )
     op.create_check_constraint(CONSTRAINT, "posts", "length(body) > 0")
     op.drop_column("posts", "sticker_id")
