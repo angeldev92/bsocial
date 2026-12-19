@@ -14,9 +14,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
-from app.models import Conversation, ConversationParticipant, MediaFile, Message, User
+from app.models import Conversation, ConversationParticipant, Follow, MediaFile, Message, User
 from app.models.enums import (
     ConversationKind,
+    FollowStatus,
     MediaKind,
     MessageRequestStatus,
     NotificationType,
@@ -88,6 +89,20 @@ def direct_between(db: Session, a: uuid.UUID, b: uuid.UUID) -> Conversation | No
     )
 
 
+def _follows(db: Session, follower_id: uuid.UUID, target_id: uuid.UUID) -> bool:
+    """Whether the follower already follows the target, accepted (not pending)."""
+    return (
+        db.scalar(
+            select(Follow.id).where(
+                Follow.follower_id == follower_id,
+                Follow.following_id == target_id,
+                Follow.status == FollowStatus.ACCEPTED,
+            )
+        )
+        is not None
+    )
+
+
 def start_direct(db: Session, user: User, target: User) -> Conversation:
     """Friends open a conversation; anyone else can only ask.
 
@@ -109,6 +124,10 @@ def start_direct(db: Session, user: User, target: User) -> Conversation:
         return existing
 
     friends = friend_service.are_friends(db, user.id, target.id)
+    if not friends and target.settings.who_can_message == "followers" and not _follows(db, user.id, target.id):
+        # The account asked to hear only from its followers. Saying so is the honest answer:
+        # a silent request the other side never sees would look like a delivery failure.
+        raise ForbiddenError("This account only accepts messages from its followers")
     conversation = Conversation(
         kind=ConversationKind.DIRECT,
         created_by=user.id,

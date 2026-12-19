@@ -300,7 +300,7 @@ export function AccountSettingsPage() {
             onChange={(event) => updatePrivacy({ who_can_follow: event.target.value })}
             options={[
               { value: 'everyone', label: t('settings.audiencePublic') },
-              { value: 'followers', label: t('settings.audienceFollowers') },
+              { value: 'followers', label: t('settings.whoCanFollowFollowers') },
             ]}
           />
           <Select
@@ -309,7 +309,7 @@ export function AccountSettingsPage() {
             onChange={(event) => updatePrivacy({ who_can_message: event.target.value })}
             options={[
               { value: 'everyone', label: t('settings.audiencePublic') },
-              { value: 'followers', label: t('settings.audienceFollowers') },
+              { value: 'followers', label: t('settings.whoCanMessageFollowers') },
             ]}
           />
         </div>

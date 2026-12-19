@@ -83,13 +83,45 @@ describe('stories tray', () => {
     viewMock.mockReset().mockResolvedValue({ message: 'ok' });
   });
 
-  it('shows followed authors and opens their story', async () => {
+  it('shows the story itself in the tray, then opens it', async () => {
     const user = userEvent.setup();
     wrap();
     await screen.findByText('Omar Fathy');
+    // The tray preview carries the story's own words before anything is opened.
+    const tray = screen.getAllByText('hello world');
+    expect(tray.length).toBeGreaterThan(0);
+    expect(viewMock).not.toHaveBeenCalled();
     await user.click(screen.getByText('Omar Fathy'));
     await waitFor(() => expect(viewMock).toHaveBeenCalledWith('s1'));
-    expect(await screen.findByText('hello world')).toBeInTheDocument();
+    expect(screen.getAllByText('hello world').length).toBeGreaterThan(1);
+  });
+
+  it('puts the story picture in the tray, not the author avatar', async () => {
+    trayMock.mockResolvedValue({
+      items: [
+        {
+          author: other,
+          all_seen: false,
+          stories: [
+            {
+              id: 's2',
+              body: null,
+              background: null,
+              media: { id: 'm2', url: '/api/v1/media/m2', width: 1080, height: 1920, thumbnail_url: null, kind: 'image' },
+              created_at: new Date().toISOString(),
+              expires_at: new Date(Date.now() + 3600_000).toISOString(),
+              seen: false,
+              view_count: 0,
+              is_mine: false,
+            },
+          ],
+        },
+      ],
+    });
+    wrap();
+    await screen.findByText('Omar Fathy');
+    const tile = document.querySelector('img[src="/api/v1/media/m2"]');
+    expect(tile).not.toBeNull();
   });
 
   it('publishes a text story from the composer', async () => {

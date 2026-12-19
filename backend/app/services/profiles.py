@@ -380,6 +380,11 @@ def follow(db: Session, follower: User, target: User, *, ip: str | None = None) 
         if existing.status == FollowStatus.PENDING:
             raise ConflictError("Follow request already pending")
         raise ConflictError("You already follow this account")
+    if target.settings.who_can_follow == "followers":
+        # The setting is enforced, not just stored: someone who is not following yet cannot
+        # start. An account that already follows got its answer above, so reaching this line
+        # means a new follower, and the refusal says why instead of failing silently.
+        raise ForbiddenError("This account only lets its existing followers follow it")
     requires_approval = target.profile.visibility == ProfileVisibility.PRIVATE
     row = Follow(
         follower_id=follower.id,

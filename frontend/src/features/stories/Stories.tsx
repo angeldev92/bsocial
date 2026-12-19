@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Play, Plus, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -9,6 +9,75 @@ import { useI18n } from '@/i18n';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/features/auth/AuthProvider';
 import type { Story, StoryTrayItem } from '@/lib/types';
+
+/**
+ * One tile in the story tray.
+ *
+ * The picture is the story itself, not the author's avatar: a tile you cannot read before
+ * tapping is a blind tap. A video story shows its first frame with a play badge, a text
+ * story shows its own background and words, and the author is a small badge on the corner
+ * plus the name underneath. A seen story keeps the picture and dims.
+ */
+function StoryTile({
+  item,
+  onOpen,
+  withAdd = false,
+}: {
+  item: StoryTrayItem;
+  onOpen: () => void;
+  withAdd?: boolean;
+}) {
+  const { t } = useI18n();
+  const yourStory = t('stories.yourStory');
+  const first = item.stories.find((story) => !story.seen) ?? item.stories[0];
+  const media = first?.media ?? null;
+  const isVideo = media !== null && media.width === null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group flex w-20 shrink-0 flex-col items-center gap-1"
+    >
+      <span
+        className={`relative block h-28 w-20 overflow-hidden rounded-2xl border-2 transition-transform group-hover:scale-[1.03] ${
+          item.all_seen ? 'border-[color:var(--border)]' : 'border-[color:var(--primary)]'
+        }`}
+      >
+        {media && !isVideo ? (
+          <img src={media.url} alt="" className="h-full w-full object-cover" loading="lazy" />
+        ) : media && isVideo ? (
+          <>
+            <video src={media.url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+            <span className="absolute inset-0 grid place-items-center text-white/90">
+              <Play className="h-6 w-6 drop-shadow" />
+            </span>
+          </>
+        ) : (
+          <span
+            className="flex h-full w-full items-center justify-center overflow-hidden p-1.5 text-center text-[10px] leading-tight text-white"
+            style={{ background: first?.background ?? 'var(--gradient)' }}
+          >
+            <span className="line-clamp-4" dir="auto">
+              {first?.body ?? ''}
+            </span>
+          </span>
+        )}
+        {item.all_seen ? <span className="absolute inset-0 bg-black/35" aria-hidden /> : null}
+        {withAdd ? (
+          <span className="absolute start-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[color:var(--primary)] text-white">
+            <Plus className="h-3 w-3" />
+          </span>
+        ) : null}
+        <span className="absolute -end-1 -bottom-1 rounded-full ring-2 ring-[color:var(--surface)]">
+          <Avatar src={item.author.avatar_url} name={item.author.display_name} size="sm" />
+        </span>
+      </span>
+      <span className="w-20 truncate text-center text-[11px] text-muted">
+        {withAdd ? yourStory : item.author.display_name}
+      </span>
+    </button>
+  );
+}
 
 export function Stories() {
   const { t } = useI18n();
@@ -65,40 +134,41 @@ export function Stories() {
     <section className="card p-4">
       <h2 className="text-sm font-semibold">{t('stories.title')}</h2>
       <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
-        <button
-          type="button"
-          onClick={() => (mine ? setOpen({ author: mine, index: 0 }) : setCreating(true))}
-          className="flex w-16 shrink-0 flex-col items-center gap-1"
-        >
-          <span className="relative">
-            <Avatar src={user.avatar_url} name={user.display_name} size="lg" ring={Boolean(mine)} />
-            <span className="absolute -end-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-[color:var(--primary)] text-white">
-              <Plus className="h-3 w-3" />
+        {mine ? (
+          <StoryTile
+            item={mine}
+            withAdd
+            onOpen={() => {
+              setOpen({ author: mine, index: 0 });
+              const first = mine.stories.find((story) => !story.seen);
+              if (first) markSeen.mutate(first.id);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="flex w-20 shrink-0 flex-col items-center gap-1"
+          >
+            <span className="relative grid h-28 w-20 place-items-center rounded-2xl border-2 border-dashed border-[color:var(--border)]">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[color:var(--primary)] text-white">
+                <Plus className="h-4 w-4" />
+              </span>
             </span>
-          </span>
-          <span className="w-16 truncate text-center text-[11px] text-muted">{t('stories.yourStory')}</span>
-        </button>
+            <span className="w-20 truncate text-center text-[11px] text-muted">{t('stories.yourStory')}</span>
+          </button>
+        )}
 
         {others.map((item) => (
-          <button
+          <StoryTile
             key={item.author.id}
-            type="button"
-            onClick={() => {
+            item={item}
+            onOpen={() => {
               setOpen({ author: item, index: 0 });
-              const first = item.stories[0];
+              const first = item.stories.find((story) => !story.seen) ?? item.stories[0];
               if (first && !first.seen) markSeen.mutate(first.id);
             }}
-            className="flex w-16 shrink-0 flex-col items-center gap-1"
-          >
-            <Avatar
-              src={item.author.avatar_url}
-              name={item.author.display_name}
-              size="lg"
-              ring
-              className={item.all_seen ? 'opacity-60' : undefined}
-            />
-            <span className="w-16 truncate text-center text-[11px] text-muted">{item.author.display_name}</span>
-          </button>
+          />
         ))}
 
         {items.length === 0 ? <p className="self-center text-xs text-muted">{t('stories.empty')}</p> : null}
