@@ -22,6 +22,7 @@ from app.schemas.common import ORMModel
 class MediaOut(ORMModel):
     id: uuid.UUID
     kind: str
+    mime_type: str | None = None
     width: int | None
     height: int | None
     url: str

@@ -439,7 +439,7 @@ export function MessagesPage() {
                           {sticker ? (
                             <StickerImage sticker={sticker} />
                           ) : media ? (
-                            media.kind === 'image' ? (
+                            media.kind === 'image' || (media.mime_type ?? '').startsWith('image/') ? (
                               <img src={media.url} alt="" className="mb-1 max-h-64 rounded-xl object-contain" />
                             ) : (
                               <a href={media.url} target="_blank" rel="noreferrer" className="underline">

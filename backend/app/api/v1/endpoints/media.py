@@ -46,6 +46,7 @@ async def upload_attachment(
     media = media_service.store_attachment(db, user, data, file.filename)
     return MediaOut(
         id=media.id,
+        mime_type=media.mime_type,
         kind=media.kind.value,
         width=media.width,
         height=media.height,

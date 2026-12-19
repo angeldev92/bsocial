@@ -8,6 +8,7 @@ export type Language = 'en' | 'ar';
 export interface Media {
   id: string;
   kind: string;
+  mime_type?: string | null;
   width: number | null;
   height: number | null;
   url: string;

@@ -363,6 +363,7 @@ def saved_posts(db: Session, user: User, *, limit: int = 20) -> list[Post]:
 def _media_out(media: MediaFile) -> MediaOut:
     return MediaOut(
         id=media.id,
+        mime_type=media.mime_type,
         kind=media.kind.value,
         width=media.width,
         height=media.height,

@@ -228,7 +228,8 @@ def serialize(db: Session, viewer: User | None, reels: list[Reel]) -> list[ReelO
                 hashtags=hashtags_of(reel),
                 media=MediaOut(
                     id=media.id,
-                    kind=media.kind.value,
+                    mime_type=media.mime_type,
+        kind=media.kind.value,
                     width=media.width,
                     height=media.height,
                     url=media_service.media_url(media) or "",

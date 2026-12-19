@@ -48,6 +48,7 @@ def _media(db, message) -> MediaOut | None:
         return None
     return MediaOut(
         id=media.id,
+        mime_type=media.mime_type,
         kind=media.kind.value,
         width=media.width,
         height=media.height,
