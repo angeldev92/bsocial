@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import Depends, Header, Query, Request
@@ -50,7 +51,29 @@ def get_auth_context(request: Request, db: DbSession) -> AuthContext:
         raise UnauthorizedError("Session has been revoked")
     if user.status in {UserStatus.BANNED, UserStatus.SUSPENDED, UserStatus.DELETED, UserStatus.DEACTIVATED}:
         raise ForbiddenError("This account is not active")
+    touch_activity(db, user)
     return AuthContext(user=user, session=session, token_payload=payload)
+
+
+ACTIVITY_WRITE_INTERVAL = timedelta(minutes=5)
+
+
+def touch_activity(db: Session, user: User) -> None:
+    """Record that an account was here, at most once every few minutes.
+
+    One write per account per interval keeps the activity status honest without turning
+    every request into a write. A failure here must never fail the request: the status is
+    a nicety, not part of what the caller asked for.
+    """
+    now = datetime.now(timezone.utc)
+    last = user.last_active_at
+    if last is not None and now - last < ACTIVITY_WRITE_INTERVAL:
+        return
+    try:
+        user.last_active_at = now
+        db.commit()
+    except Exception:  # noqa: BLE001 - never break a request over a timestamp
+        db.rollback()
 
 
 def get_current_user(ctx: Annotated[AuthContext, Depends(get_auth_context)]) -> User:

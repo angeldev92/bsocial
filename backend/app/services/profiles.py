@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError
 from app.core.security import verify_password
-from app.models import Block, EmailToken, Follow, MediaFile, RefreshToken, TwoFactorBackupCode, User
+from app.models import (
+    Block,
+    EmailToken,
+    Follow,
+    MediaFile,
+    RefreshToken,
+    TwoFactorBackupCode,
+    User,
+    UserSettings,
+)
 from app.models.enums import (
     AudienceVisibility,
     FollowStatus,
@@ -208,6 +217,46 @@ def can_view_profile(db: Session, target: User, viewer: User | None, ctx=None) -
     if viewer is None:
         return False
     return _follow_status(db, ctx, viewer.id, target.id) == FollowStatus.ACCEPTED
+
+
+ACTIVITY_WINDOW = timedelta(minutes=5)
+
+
+def can_comment(db: Session, author: User, viewer: User | None, ctx=None) -> bool:
+    """Whether a viewer may comment on content this account owns personally.
+
+    A group or page post is governed by its container's roles, not by the author's own
+    setting, so this is only ever asked about personal content.
+    """
+    if viewer is None:
+        return False
+    if viewer.id == author.id or viewer.role in {UserRole.ADMIN, UserRole.MODERATOR}:
+        return True
+    policy = author.settings.who_can_comment
+    if policy == "nobody":
+        return False
+    if policy == "followers":
+        return _follow_status(db, ctx, viewer.id, author.id) == FollowStatus.ACCEPTED
+    return True
+
+
+def activity_for(db: Session, target: User, viewer: User | None) -> dict:
+    """How active an account is, or nothing at all when it keeps that private.
+
+    The owner always sees their own status, and an account that cannot see the profile
+    cannot see its activity either.
+    """
+    if viewer is not None and viewer.id == target.id:
+        pass
+    else:
+        if not can_view_profile(db, target, viewer):
+            return {"visible": False, "active_now": False, "last_active_at": None}
+        if not target.settings.show_activity_status:
+            return {"visible": False, "active_now": False, "last_active_at": None}
+    stamp = target.last_active_at
+    if stamp is None:
+        return {"visible": True, "active_now": False, "last_active_at": None}
+    return {"visible": True, "active_now": (utcnow() - stamp) <= ACTIVITY_WINDOW, "last_active_at": stamp}
 
 
 def media_visibility_for(user: User) -> MediaVisibility:
@@ -483,6 +532,14 @@ def list_directory(db: Session, viewer: User | None, query: str | None, limit: i
     from app.models import Profile
 
     stmt = select(User).join(Profile, Profile.user_id == User.id).where(User.status == UserStatus.ACTIVE)
+    if viewer is None or viewer.role != UserRole.ADMIN:
+        # The directory is a discovery surface, so it honours the same opt-out as search.
+        stmt = stmt.where(
+            or_(
+                User.id.in_(select(UserSettings.user_id).where(UserSettings.discoverable.is_(True))),
+                User.id == (viewer.id if viewer is not None else None),
+            )
+        )
     if query:
         needle = f"%{query.strip().lower()}%"
         stmt = stmt.where(
@@ -564,6 +621,9 @@ def export_data(db: Session, user: User) -> dict:
             "email_notifications": user.settings.email_notifications,
             "who_can_follow": user.settings.who_can_follow,
             "who_can_message": user.settings.who_can_message,
+            "who_can_comment": user.settings.who_can_comment,
+            "who_can_see_friends": user.settings.who_can_see_friends,
+            "discoverable": user.settings.discoverable,
             "show_activity_status": user.settings.show_activity_status,
         },
         "followers": [card.model_dump(mode="json") for card in followers],

@@ -11,7 +11,7 @@ from app.core.errors import ForbiddenError, NotFoundError
 from app.models import User
 from app.models.enums import UserRole, UserStatus
 from app.schemas.common import Message, Page
-from app.schemas.user import PublicUser, UserCard
+from app.schemas.user import ActivityOut, PublicUser, UserCard
 from app.services import auth as auth_service
 from app.services import profiles as profile_service
 
@@ -48,6 +48,15 @@ def directory(
 def profile(username: str, db: DbSession, viewer: OptionalUser) -> PublicUser:
     target = _require(username, db, viewer)
     return profile_service.public_user(db, target, viewer)
+
+
+@router.get("/{username}/activity", response_model=ActivityOut)
+def activity(username: str, db: DbSession, viewer: OptionalUser) -> ActivityOut:
+    """Whether this account is around right now, or nothing when it keeps that private."""
+    target = _require(username, db, viewer)
+    if not profile_service.can_view_profile(db, target, viewer):
+        raise NotFoundError("Account not found")
+    return ActivityOut(**profile_service.activity_for(db, target, viewer))
 
 
 @router.get("/{username}/followers", response_model=Page[UserCard])

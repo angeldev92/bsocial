@@ -39,6 +39,9 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Written at most once every few minutes per account by the auth dependency, and only
+    # ever shown to others when the account keeps its activity status switched on.
+    last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     failed_login_count: Mapped[int] = mapped_column(default=0, nullable=False)
@@ -132,6 +135,12 @@ class UserSettings(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     who_can_follow: Mapped[str] = mapped_column(String(20), default="everyone", nullable=False)
     who_can_message: Mapped[str] = mapped_column(String(20), default="everyone", nullable=False)
     show_activity_status: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # who_can_comment: everyone | followers | nobody
+    who_can_comment: Mapped[str] = mapped_column(String(20), default="everyone", nullable=False)
+    # who_can_see_friends: everyone | friends | only_me
+    who_can_see_friends: Mapped[str] = mapped_column(String(20), default="everyone", nullable=False)
+    # discoverable: appear in people search for accounts that are not yours
+    discoverable: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     user: Mapped[User] = relationship(back_populates="settings")
 

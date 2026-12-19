@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ValidationError
 from app.models import Content, Group, Page, Post, Profile, Reel, User
-from app.models.enums import UserStatus
+from app.models.enums import UserRole, UserStatus
 from app.schemas.content import PostOut
 from app.schemas.groups import GroupOut
 from app.schemas.pages import PageOut
@@ -36,6 +36,15 @@ SORTS = ("recent", "relevant")
 def _like(term: str) -> str:
     escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
+
+
+def _discoverable(person: User, viewer: User | None) -> bool:
+    """An account that opted out of discovery is found by itself and by staff only."""
+    if person.settings.discoverable:
+        return True
+    if viewer is None:
+        return False
+    return viewer.id == person.id or viewer.role == UserRole.ADMIN
 
 
 def _section(section: str) -> tuple[str, ...]:
@@ -90,7 +99,11 @@ def search(
                 .order_by(User.username.asc())
             )
         )
-        visible = [person for person in rows if profile_service.can_view_profile(db, person, viewer)]
+        visible = [
+            person
+            for person in rows
+            if profile_service.can_view_profile(db, person, viewer) and _discoverable(person, viewer)
+        ]
         totals["people"] = len(visible)
         people = [profile_service.card_for(db, person, viewer) for person in visible[offset : offset + limit]]
 

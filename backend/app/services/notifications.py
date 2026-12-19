@@ -6,18 +6,22 @@ action, never across a block, and never when the recipient switched that type of
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import NotFoundError
 from app.models import Notification, NotificationPreference, User
 from app.models.enums import NotificationType
 from app.services import profiles as profile_service
 
 MAX_PAGE = 30
+
+logger = logging.getLogger("bsocial.notifications")
 
 
 def preference_enabled(db: Session, user_id: uuid.UUID, kind: NotificationType) -> bool:
@@ -28,6 +32,70 @@ def preference_enabled(db: Session, user_id: uuid.UUID, kind: NotificationType) 
         )
     )
     return True if row is None else row.in_app
+
+
+EMAIL_KINDS = {
+    NotificationType.COMMENT: "commented on your post",
+    NotificationType.REPLY: "replied to your comment",
+    NotificationType.FOLLOW: "started following you",
+    NotificationType.FRIEND_REQUEST: "sent you a friend request",
+    NotificationType.FRIEND_ACCEPTED: "accepted your friend request",
+    NotificationType.MESSAGE: "sent you a message",
+    NotificationType.REACTION: "reacted to your post",
+}
+
+
+def email_preference_enabled(db: Session, user_id: uuid.UUID, kind: NotificationType) -> bool:
+    """Per-type email switch. A missing row means off: email is opt-in per type."""
+    row = db.scalar(
+        select(NotificationPreference).where(
+            NotificationPreference.user_id == user_id, NotificationPreference.type == kind
+        )
+    )
+    return False if row is None else row.email
+
+
+def _link_for(kind: NotificationType, payload: dict | None) -> str:
+    base = settings.public_base_url.rstrip("/")
+    post_id = (payload or {}).get("post_id")
+    if kind in {NotificationType.COMMENT, NotificationType.REPLY, NotificationType.REACTION} and post_id:
+        return f"{base}/p/{post_id}"
+    if kind is NotificationType.MESSAGE:
+        return f"{base}/messages"
+    if kind in {NotificationType.FRIEND_REQUEST, NotificationType.FRIEND_ACCEPTED}:
+        return f"{base}/friends"
+    return f"{base}/notifications"
+
+
+def _send_email(db: Session, recipient: User, kind: NotificationType, payload: dict | None) -> None:
+    """Email a notification, when the account asked for it.
+
+    Two switches must both be on: the account-wide email switch and this type's own.
+    Delivery is best effort: a mail server that is down must never fail the action that
+    caused the notification.
+    """
+    if not recipient.email_verified or not recipient.settings.email_notifications:
+        return
+    if not email_preference_enabled(db, recipient.id, kind):
+        return
+    from app.services import email as email_service
+
+    what = EMAIL_KINDS.get(kind, "did something on your account")
+    subject = f"Bsocial: someone {what}"
+    body = (
+        f"Hello {recipient.profile.display_name or recipient.username},\n\n"
+        f"Someone {what}.\n\n"
+        f"Open Bsocial to see it: {_link_for(kind, payload)}\n\n"
+        "You are getting this because you switched on email notifications for this type. "
+        f"Change it at {settings.public_base_url.rstrip('/')}/settings/privacy\n"
+    )
+    try:
+        email_service.send_email(
+            db, to=recipient.email, subject=subject, body=body,
+            meta={"notification_id": str(kind), "kind": kind.value},
+        )
+    except Exception:  # noqa: BLE001 - a mail failure is never the caller's failure
+        logger.exception("notification_email_failed")
 
 
 def notify(
@@ -62,6 +130,7 @@ def notify(
     )
     db.add(notification)
     db.flush()
+    _send_email(db, recipient, kind, payload)
     return notification
 
 

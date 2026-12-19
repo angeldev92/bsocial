@@ -181,6 +181,14 @@ def friends_of(db: Session, target: User, viewer: User | None, limit: int, offse
     is_friend = viewer is not None and are_friends(db, viewer.id, target.id)
     if not (is_self or is_staff or is_friend or profile_service.can_view_profile(db, target, viewer)):
         return [], 0
+    if not (is_self or is_staff):
+        # The account's own answer about who may read its friend list, on top of the
+        # profile rule: a public profile can still keep its friends to itself.
+        policy = target.settings.who_can_see_friends
+        if policy == "only_me":
+            return [], 0
+        if policy == "friends" and not is_friend:
+            return [], 0
 
     rows = list(
         db.scalars(

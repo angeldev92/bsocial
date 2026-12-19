@@ -96,6 +96,9 @@ class SettingsOut(ORMModel):
     email_notifications: bool
     who_can_follow: str
     who_can_message: str
+    who_can_comment: str
+    who_can_see_friends: str
+    discoverable: bool
     show_activity_status: bool
 
 
@@ -106,6 +109,9 @@ class SettingsUpdate(BaseModel):
     email_notifications: bool | None = None
     who_can_follow: str | None = Field(default=None, pattern="^(everyone|followers)$")
     who_can_message: str | None = Field(default=None, pattern="^(everyone|followers)$")
+    who_can_comment: str | None = Field(default=None, pattern="^(everyone|followers|nobody)$")
+    who_can_see_friends: str | None = Field(default=None, pattern="^(everyone|friends|only_me)$")
+    discoverable: bool | None = None
     show_activity_status: bool | None = None
 
 
@@ -158,3 +164,15 @@ class FollowRequestOut(BaseModel):
 
 
 MeOut.model_rebuild()
+
+
+class ActivityOut(BaseModel):
+    """How active an account is, and only when that account lets people see it.
+
+    `visible` false means the account keeps its activity status to itself: the caller gets
+    no timestamp at all, not a stale or approximate one.
+    """
+
+    visible: bool
+    active_now: bool = False
+    last_active_at: datetime | None = None

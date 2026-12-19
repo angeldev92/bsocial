@@ -261,9 +261,31 @@ def list_comments(db: Session, post: Post, viewer: User | None, *, limit: int = 
     return list_content_comments(db, post.content, viewer, limit=limit, cursor=cursor)
 
 
+def _enforce_comment_policy(db: Session, user: User, content: Content) -> None:
+    """A personal post or reel answers to its author's own comment setting.
+
+    Group and page content is left to the container's roles: the author of a group post
+    does not get to close the group's comments from their account settings.
+    """
+    container = db.get(ContentContainer, content.container_id)
+    if container is None or container.kind != ContainerKind.USER or container.owner_id == user.id:
+        return
+    author = db.get(User, container.owner_id)
+    if author is None:
+        return
+    from app.services import profiles as profile_service
+
+    if profile_service.can_comment(db, author, user):
+        return
+    if author.settings.who_can_comment == "nobody":
+        raise ForbiddenError("This account has turned comments off")
+    raise ForbiddenError("This account only accepts comments from its followers")
+
+
 def add_content_comment(db: Session, user: User, content: Content, body: str, parent_id: uuid.UUID | None,
                         *, target_type: str, target_id: uuid.UUID) -> Comment:
     """Add a comment to any content row (a post or a reel)."""
+    _enforce_comment_policy(db, user, content)
     permissions.require(db, user, permissions.Capability.COMMENT, content=content)
     if parent_id is not None:
         parent = db.get(Comment, parent_id)
