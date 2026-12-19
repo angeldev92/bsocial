@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request, Response
 
+from app.api.deps import CurrentUser, DbSession
 from app.api.v1.endpoints.auth import _set_refresh_cookie
 from app.core.config import settings
-from app.api.deps import CurrentUser, DbSession
 from app.core.rate_limit import enforce
 from app.schemas.auth import TokenResponse
 from app.schemas.common import Message
