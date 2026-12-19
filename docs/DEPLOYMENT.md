@@ -15,6 +15,7 @@ Being precise here matters more than sounding confident, so this is the honest s
 | A real Ubuntu VPS reached over the network, with a domain and TLS | **No** | Needs a first run on the actual host |
 | Windows through WSL 2 | **No** | The steps mirror Linux, but nobody has run them on Windows yet |
 | `scripts/backup.sh` and `scripts/restore.sh` | **No** | Written and reviewed; run them once on the host before trusting them |
+| A host reboot bringing the stack back by itself | **No** | The services declare `restart: unless-stopped`, but no reboot has been run on a real host yet |
 
 Anything below marked "check it" is a step whose result depends on your host, not on the code.
 
@@ -106,23 +107,158 @@ curl -fsS http://localhost:8080/api/v1/health        # {"status":"ok",...}
 curl -fsS http://localhost:8080/api/v1/health/ready   # {"status":"ready","database":"ok"}
 ```
 
-Then open `http://<server-address>:8080/` in a browser, register the first account, and give
-it the administrator role:
+Then open `http://<server-address>:8080/` in a browser and register the first account. That
+account is an ordinary member like any other; the next step is what makes it the
+administrator.
+
+### 6. Create the administrator
+
+Do this on every install. Without an administrator there is no dashboard at `/admin`, no
+moderation, and no way to change platform settings.
+
+**Option A — promote the account you just registered** (no password on the command line):
 
 ```bash
 docker compose exec api python -m app.cli promote <username>
 ```
 
-Or create the admin directly, which is what a fresh install usually wants:
+**Option B — create the administrator in one shot**, which is what a fresh install usually
+wants:
 
 ```bash
 docker compose exec api python -m scripts.seed \
-  --admin-email you@example.com --admin-password 'a-long-password-you-keep'
+  --admin-email you@example.com \
+  --admin-password 'a-long-password-you-keep'
 ```
 
-The dashboard is then at `/admin`.
+The username is `admin` unless you pass `--admin-username`. If an account with that email
+already exists, the command grants it the administrator role and leaves its password alone;
+the password you pass is only used when it creates the account.
 
-### 6. Put TLS in front before real users
+**Check that it worked.** Both commands are safe to re-run: promoting an account that is
+already an administrator prints that it is already one instead of failing, so a second run is
+a quick way to confirm the state. Then:
+
+1. Sign in as that account and open `http://<server-address>:8080/admin`. You should get the
+   dashboard, not a forbidden page.
+2. Open the dashboard's **Settings** tab. It should load and show the platform switches
+   (registration and the two upload limits). That tab is administrator-only, so seeing it is
+   the second half of the proof.
+3. Re-run the promote command for that same account and expect "already an administrator".
+
+If `/admin` answers 403, the account exists but is not an administrator: run option A again
+with the exact username, and check you are signed in as that account rather than another one.
+
+### 7. Running the server
+
+Installing is done once. This is what you do whenever you want the server up, and it is the
+same on the first day and on the hundredth. Every command runs in `~/bsocial`.
+
+**Start it** (first time, and after any reboot where it did not come back by itself):
+
+```bash
+cd ~/bsocial
+docker compose up -d
+docker compose ps
+```
+
+`up -d` is safe to repeat: if the stack is already running it changes nothing. Add `--build`
+only when the code changed (after `git pull`); plain `up -d` does not rebuild images.
+
+**Does it come back by itself after a reboot?** All three services are declared with
+`restart: unless-stopped`, so once the Docker daemon is up, Docker starts the database, the
+API and nginx again without you. Two things decide whether that actually happens:
+
+1. The Docker daemon starts at boot. The Ubuntu package enables it; confirm with
+   `systemctl is-enabled docker` (expect `enabled`) and `systemctl is-active docker` (expect
+   `active`). If it says `disabled`, run `sudo systemctl enable --now docker`.
+2. Nobody stopped the stack on purpose. A stack you brought down with `docker compose down`
+   or `stop` stays down after a reboot, which is exactly what `unless-stopped` means.
+
+If you would rather have one systemd unit that brings the stack up (handy for monitoring to
+watch, and for a single `systemctl restart bsocial`):
+
+```bash
+sudo tee /etc/systemd/system/bsocial.service >/dev/null <<'UNIT'
+[Unit]
+Description=Bsocial (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/home/USERNAME/bsocial
+ExecStart=/usr/bin/docker compose up -d
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo sed -i "s|/home/USERNAME|$HOME|" /etc/systemd/system/bsocial.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now bsocial.service
+systemctl status bsocial.service --no-pager
+```
+
+The `sed` line fills your home directory in, so nothing needs editing by hand. This unit is
+optional, and we have not run it on a host ourselves: the restart policy is what the stack
+relies on.
+
+**Check that it is really running.** From the server itself:
+
+```bash
+curl -fsS http://localhost:8080/api/v1/health
+# {"status":"ok","service":"Bsocial","version":"0.x.y","environment":"production"}
+
+curl -fsS http://localhost:8080/api/v1/health/ready
+# {"status":"ready","database":"ok"}
+```
+
+The first is liveness: the API process answers. The second is readiness: it reached
+PostgreSQL. `-f` makes curl exit non-zero on a 4xx or 5xx, so a quiet success means it really
+answered. `docker compose ps` should show `db` and `api` as `healthy` and `web` as `Up`.
+
+From another machine, use the address that is in `TRUSTED_HOSTS`:
+`curl -fsS http://<server-address>:8080/api/v1/health`. A **400** there is the host list
+rejecting the name, not the server being down.
+
+**Stop and restart without losing data:**
+
+```bash
+docker compose restart     # restart the three containers, keep everything
+```
+
+```bash
+docker compose stop        # stop them; the containers and data stay
+docker compose start       # bring the same containers back
+```
+
+```bash
+docker compose down        # remove the containers; the named volumes stay
+docker compose up -d       # recreate them on top of the same data
+```
+
+`down` is safe: `db_data` and `media_data` are named volumes and survive it. Only
+`docker compose down -v` deletes them, which is a fresh install with an empty database. A
+restart never damages the schema: the `api` container runs `alembic upgrade head` on every
+start, and on a database already at head that is a no-op.
+
+**Logs, one command:**
+
+```bash
+docker compose logs --tail 200 api
+```
+
+Add `-f` to follow, or drop `--tail 200` for everything since the containers started. In
+production the API logs JSON with an `x-request-id` on every line, so one failing request can
+be traced end to end. `docker compose logs --tail 50 db` is where a database problem shows
+up, and `docker compose logs --tail 50 web` is where nginx reports that it cannot reach the
+API.
+
+### 8. Put TLS in front before real users
 
 Compose serves plain HTTP. Sign-in cookies and passwords must not cross the network
 unencrypted, so terminate TLS at a proxy on the host (nginx, Caddy, Traefik) or at a
@@ -138,7 +274,7 @@ HSTS_ENABLED=true
 
 Restart with `docker compose up -d` after changing `.env`.
 
-### 7. Updating to a new version
+### 9. Updating to a new version
 
 ```bash
 cd ~/bsocial
@@ -151,7 +287,7 @@ Read the changelog first when a release touches migrations. A downgrade is not a
 clean undo: the sticker revision refuses to run while the database holds a post whose only
 content is a sticker, and says so instead of deleting anything.
 
-### 8. Backups and restore
+### 10. Backups and restore
 
 ```bash
 scripts/backup.sh /var/backups/bsocial          # database dump + media archive
@@ -162,7 +298,7 @@ scripts/restore.sh /var/backups/bsocial/bsocial-<stamp>.sql \
 Run a backup once and restore it into a scratch stack before you rely on it. Put the backup
 on a timer (cron or a systemd timer) and keep copies off the machine.
 
-### 9. When something is wrong
+### 11. When something is wrong
 
 | Symptom | Usual cause | Fix |
 | --- | --- | --- |
@@ -210,12 +346,74 @@ Docker Engine inside the distribution. Check that it is visible: `docker compose
 
 ### 3. Continue with the Ubuntu steps
 
-From step 3 (`cp .env.example .env`) onward, follow Part 1 exactly. The one Windows-specific
-note: the address you open in your Windows browser is still `http://localhost:8080`, because
-Docker Desktop forwards published ports to Windows. For `PUBLIC_BASE_URL`, `CORS_ORIGINS`
-and `TRUSTED_HOSTS`, `localhost` is the right value on a single Windows machine.
+From step 3 (`cp .env.example .env`) through step 5 (the health checks), follow Part 1
+exactly. The one Windows-specific note: the address you open in your Windows browser is still
+`http://localhost:8080`, because Docker Desktop forwards published ports to Windows. For
+`PUBLIC_BASE_URL`, `CORS_ORIGINS` and `TRUSTED_HOSTS`, `localhost` is the right value on a
+single Windows machine.
 
-### 4. What to watch for on Windows
+### 4. Create the administrator
+
+Just as necessary here as on a server: until an account is an administrator there is no
+dashboard, no moderation, and no platform settings. Run this in the same Ubuntu (WSL) shell,
+from `~/bsocial`.
+
+**Option A — promote the account you registered:**
+
+```bash
+docker compose exec api python -m app.cli promote <username>
+```
+
+**Option B — create the administrator directly:**
+
+```bash
+docker compose exec api python -m scripts.seed \
+  --admin-email you@example.com \
+  --admin-password 'a-long-password-you-keep'
+```
+
+The username defaults to `admin` (`--admin-username` changes it). An email that already has
+an account is promoted, and its existing password is left as it is.
+
+**Check that it worked:** sign in and open `http://localhost:8080/admin`. The dashboard
+should load and its **Settings** tab should show the platform switches. Re-running either
+command is safe and prints that the account is already an administrator.
+
+### 5. Running the server on Windows
+
+The commands are the same ones as Part 1 step 7, with one Windows-only difference that
+matters every single time: **Docker Desktop has to be running**. It is an application in your
+Windows session, not a boot service, so after a Windows restart the stack comes back only
+after Docker Desktop starts (enable *Settings → General → Start Docker Desktop when you sign
+in* to make that automatic).
+
+**Start it:** open **Ubuntu** from the Start menu, wait until `docker info` answers, then:
+
+```bash
+cd ~/bsocial
+docker compose up -d
+docker compose ps
+```
+
+**Check that it is running:**
+
+```bash
+curl -fsS http://localhost:8080/api/v1/health        # {"status":"ok",...}
+curl -fsS http://localhost:8080/api/v1/health/ready   # {"status":"ready","database":"ok"}
+```
+
+**Stop and restart without losing data:** `docker compose restart` to restart in place,
+`docker compose stop` / `start` to pause and resume, `docker compose down` to remove the
+containers while the `db_data` and `media_data` volumes keep the database and the uploads.
+`docker compose down -v` deletes them.
+
+**Logs:** `docker compose logs --tail 200 api`, or `docker compose logs -f api` to follow.
+
+Two Windows-specific caveats: closing the WSL window does not stop the containers (they run
+while Docker Desktop runs), and quitting Docker Desktop does stop them, which looks like the
+site going down for no reason.
+
+### 6. What to watch for on Windows
 
 - If `docker` is not found in the WSL shell, Docker Desktop is not running or the
   integration is off for that distribution (*Settings → Resources → WSL integration*).
@@ -226,21 +424,84 @@ and `TRUSTED_HOSTS`, `localhost` is the right value on a single Windows machine.
 
 ---
 
-## Environment variables that matter in production
+## Runtime configuration
 
-| Variable | Why |
+Configuration is split in two on purpose. Deployment secrets and anything the process reads
+at startup live in `.env` and need a restart. The few switches that are day-to-day product
+decisions live in the dashboard, are stored in the database, and apply on the next request.
+
+### In `.env` — restart after a change
+
+`docker compose up -d` after editing `.env`; the API container picks the values up when it
+is recreated.
+
+| Variable | What it does |
 | --- | --- |
-| `SECRET_KEY` | Signs tokens. Required, validated, never committed. |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Build the API's database URL under Compose. |
-| `PUBLIC_BASE_URL` | Used in verification and reset links; must be the address people open. |
+| `ENVIRONMENT` | `production` turns off the interactive API docs and the development helpers. |
+| `DEBUG` | Leave `false` in production. |
+| `SECRET_KEY` | Signs tokens and encrypts 2FA secrets. Validated at startup; never commit it. |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Build the API's database URL under Compose. `DATABASE_URL` in `.env` is ignored there. |
+| `PUBLIC_BASE_URL` | The address used in verification and password-reset links. Must be what people actually open. |
 | `CORS_ORIGINS` | Browser origins allowed to call the API. |
-| `TRUSTED_HOSTS` | Host headers the API answers; a mismatch is a 400, not a crash. |
-| `WEB_BIND` / `WEB_PORT` | Where the web container publishes; loopback by default. |
+| `TRUSTED_HOSTS` | Host headers the API answers. A mismatch is a 400, not a crash. |
+| `WEB_BIND` / `WEB_PORT` | Where the web container publishes. Loopback by default. |
 | `REFRESH_COOKIE_SECURE` | `true` once the site is behind HTTPS. |
-| `HSTS_ENABLED` | `true` once HTTPS works; it locks browsers to HTTPS for the host. |
-| `EMAIL_BACKEND` | `console` writes to the log and the outbox; SMTP needs the `SMTP_*` values. |
+| `HSTS_ENABLED` | `true` once HTTPS works; it tells browsers to refuse plain HTTP for the host. |
+| `ACCESS_TOKEN_TTL_MINUTES` / `REFRESH_TOKEN_TTL_DAYS` | Session lifetimes. |
+| `RATE_LIMIT_*` | Per-action and global limits on login, registration, uploads, reports and messages. |
 | `MEDIA_ROOT` | Where uploads live inside the `api` container (a named volume in Compose). |
-| `RATE_LIMIT_ENABLED` and the per-action limits | Protect login, registration, uploads, reports and messages. |
+| `MEDIA_MAX_UPLOAD_MB` / `MEDIA_MAX_VIDEO_MB` | The deployment's ceiling for upload size. See the note below. |
+| `EMAIL_BACKEND` and `SMTP_*` | How mail leaves the system: `console` or SMTP. |
+| `LOG_JSON` / `LOG_LEVEL` | Structured logs with a request id on every line, and how chatty they are. |
+
+`SECRET_KEY` is the value that stops the stack from starting when it is wrong: the API
+refuses an empty value, anything under 32 characters, a published placeholder, or a value
+with fewer than 16 distinct characters.
+
+### In the dashboard — an administrator, no restart
+
+Open `/admin` and use the **Settings** tab. These are read by the product itself, so a change
+applies to the next request:
+
+| Setting | Default | What it controls |
+| --- | --- | --- |
+| **Registration open** | on | Off means no new accounts can be created; existing accounts sign in normally. This is the switch to flip once the people you want are in. |
+| **Image upload limit (MB)** | `MEDIA_MAX_UPLOAD_MB` | Largest image the upload endpoint accepts. Range 1-64. |
+| **Video upload limit (MB)** | `MEDIA_MAX_VIDEO_MB` | Largest video the upload endpoint accepts. Range 1-512. |
+
+The upload limits are a **ceiling, not an override**: the effective limit is the smaller of
+the environment value and the dashboard value. An administrator can tighten a limit from the
+dashboard without a redeploy, and cannot raise it past what the deployment allows. To go
+above the deployment ceiling, raise `MEDIA_MAX_UPLOAD_MB` (or `MEDIA_MAX_VIDEO_MB`) in `.env`
+first. Every change is recorded in the audit log with the administrator who made it.
+
+**SMTP is not in the dashboard.** Mail is configured only in `.env` (`EMAIL_BACKEND`,
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `EMAIL_FROM`),
+because it holds a password. Until `EMAIL_BACKEND=smtp` with a host is set, every message is
+written to the log and to the `email_outbox` table, which is enough to finish a sign-up on a
+fresh install: read the link out of the log with `docker compose logs api | grep -i http`.
+
+### Before real users: the change list
+
+One edit to `.env`, one `docker compose up -d`. The left column is what a real install must
+have; the right column is what goes wrong otherwise.
+
+| Set this | Why |
+| --- | --- |
+| `ENVIRONMENT=production`, `DEBUG=false` | Otherwise the interactive API docs and the development helpers stay on. |
+| A real `SECRET_KEY` (`openssl rand -base64 48`) | A weak or published secret lets anyone forge tokens; the common placeholders are refused outright. |
+| A long `POSTGRES_PASSWORD` | The database is only on the Compose network, but this password is the last lock on the data. |
+| `PUBLIC_BASE_URL`, `CORS_ORIGINS`, `TRUSTED_HOSTS` set to the real address or domain | A wrong host list is a 400 on every request; a wrong base URL sends people verification links they cannot use. |
+| `WEB_BIND=0.0.0.0` only when something else must reach the port | It publishes the port to the network; keep it on loopback when a proxy on the same host is the only thing in front. |
+| TLS in front, then `REFRESH_COOKIE_SECURE=true` | The refresh cookie is `HttpOnly` and `SameSite=Lax`; `Secure` is what keeps it off plain HTTP. |
+| `HSTS_ENABLED=true`, **after** HTTPS works | It tells browsers to refuse HTTP for a year, subdomains included. Turn it on before TLS works and the host locks itself out. |
+| `EMAIL_BACKEND=smtp` with the `SMTP_*` values | Otherwise verification and reset links exist only in the log, and nobody outside the server can finish signing up. |
+| A backup on a timer, restored once into a scratch stack | A backup you have never restored is a hope, not a backup. |
+
+The security headers need no configuration and cannot be switched off by a dashboard setting:
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a CSP that allows only the app's
+own origin, a referrer policy, a permissions policy and cross-origin opener isolation are set
+on every response.
 
 ## Useful commands
 
