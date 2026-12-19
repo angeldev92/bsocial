@@ -14,6 +14,7 @@ from app.models.content import (
     SavedPost,
 )
 from app.models.groups import Group, GroupInvite, GroupJoinRequest
+from app.models.legal import LegalAcceptance, LegalDocument
 from app.models.media import MediaFile
 from app.models.messaging import Conversation, ConversationParticipant, Message
 from app.models.notifications import Notification, NotificationPreference
@@ -51,6 +52,8 @@ __all__ = [
     "GroupInvite",
     "GroupJoinRequest",
     "Friendship",
+    "LegalAcceptance",
+    "LegalDocument",
     "LoginEvent",
     "MediaFile",
     "Message",

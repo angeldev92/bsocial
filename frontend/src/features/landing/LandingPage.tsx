@@ -197,6 +197,23 @@ export function LandingPage() {
             <Bell className="h-3.5 w-3.5" />
             {t('landing.footerLine')}
           </p>
+          <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+            <Link to="/terms" className="hover:text-text">
+              {t('legal.terms')}
+            </Link>
+            <Link to="/privacy" className="hover:text-text">
+              {t('legal.privacy')}
+            </Link>
+            <Link to="/cookies" className="hover:text-text">
+              {t('legal.cookies')}
+            </Link>
+            <Link to="/community-standards" className="hover:text-text">
+              {t('legal.communityStandards')}
+            </Link>
+            <Link to="/data-deletion" className="hover:text-text">
+              {t('legal.dataDeletion')}
+            </Link>
+          </nav>
           <p>
             {t('common.appName')} — {t('common.tagline')}
           </p>

@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     friends,
     groups,
     health,
+    legal,
     media,
     messaging,
     notifications,
@@ -27,6 +28,7 @@ from app.api.v1.endpoints import (
 
 api_router = APIRouter()
 api_router.include_router(health.router)
+api_router.include_router(legal.router)
 api_router.include_router(auth.router)
 api_router.include_router(facebook.router)
 api_router.include_router(account.router)

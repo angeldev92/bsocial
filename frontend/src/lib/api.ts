@@ -167,6 +167,31 @@ export const api = {
     list: () => rawRequest<StickerCatalogue>('/stickers'),
   },
 
+  legal: {
+    index: (language: string) => rawRequest<{ kind: string; version: string; title: string; requires_acceptance: boolean }[]>(
+      `/legal?language=${language}`,
+    ),
+    read: (kind: string, language: string) =>
+      rawRequest<{
+        kind: string;
+        version: string;
+        title: string;
+        body: string;
+        published_at: string;
+        requires_acceptance: boolean;
+      }>(`/legal/${kind}?language=${language}`),
+    mine: () =>
+      rawRequest<{
+        accepted: Record<string, string>;
+        pending: { kind: string; version: string; title: string; requires_acceptance: boolean }[];
+      }>('/me/legal'),
+    accept: (kind: string, version: string) =>
+      rawRequest<{ kind: string; version: string; accepted_at: string }>(`/legal/${kind}/accept`, {
+        method: 'POST',
+        body: { version },
+      }),
+    acceptAll: () => rawRequest<{ message: string }>('/legal/accept-all', { method: 'POST' }),
+  },
   facebook: {
     status: () => rawRequest<{ configured: boolean }>('/auth/facebook/status'),
     start: (redirectTo?: string) =>

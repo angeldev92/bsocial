@@ -1,0 +1,34 @@
+{
+  "documents": [
+    {
+      "kind": "terms",
+      "version": "2026-12-20",
+      "title": {"en": "Terms of Service", "ar": "شروط الخدمة"},
+      "requires_acceptance": true
+    },
+    {
+      "kind": "privacy",
+      "version": "2026-12-20",
+      "title": {"en": "Privacy Policy", "ar": "سياسة الخصوصية"},
+      "requires_acceptance": true
+    },
+    {
+      "kind": "cookies",
+      "version": "2026-12-20",
+      "title": {"en": "Cookie Policy", "ar": "سياسة الكوكيز"},
+      "requires_acceptance": false
+    },
+    {
+      "kind": "community-standards",
+      "version": "2026-12-20",
+      "title": {"en": "Community Standards", "ar": "معايير المجتمع"},
+      "requires_acceptance": true
+    },
+    {
+      "kind": "data-deletion",
+      "version": "2026-12-20",
+      "title": {"en": "Data Deletion", "ar": "حذف البيانات"},
+      "requires_acceptance": false
+    }
+  ]
+}

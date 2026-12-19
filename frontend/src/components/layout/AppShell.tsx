@@ -4,6 +4,7 @@ import { Clapperboard, Compass, Flag, Globe2, Search, Home, LogOut, MessageSquar
 import { Brand } from './Brand';
 import { MobileNav } from './MobileNav';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
+import { LegalGate } from '@/features/legal/LegalGate';
 import { Avatar } from '@/components/ui/Avatar';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useI18n } from '@/i18n';
@@ -134,7 +135,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <main className="px-4 pb-24 pt-6 lg:ms-64 lg:px-8 lg:pb-12">
-        <div className="mx-auto w-full max-w-5xl animate-fade-up">{children}</div>
+        <div className="mx-auto w-full max-w-5xl animate-fade-up">
+          <LegalGate />
+          {children}
+        </div>
       </main>
 
       <MobileNav items={items} />
