@@ -13,6 +13,14 @@ const readMock = vi.fn();
 const prefsMock = vi.fn();
 const updatePrefMock = vi.fn();
 
+let emailMasterOn = true;
+vi.mock('@/features/auth/AuthProvider', () => ({
+  useAuth: () => ({
+    user: { id: 'me', username: 'me', settings: { email_notifications: emailMasterOn } },
+    status: 'authenticated',
+  }),
+}));
+
 vi.mock('@/lib/api', () => ({
   api: {
     notifications: {
@@ -228,5 +236,26 @@ describe('notifications page', () => {
     const switches = screen.getAllByRole('switch');
     await user.click(switches[0]);
     await waitFor(() => expect(updatePrefMock).toHaveBeenCalledWith('reaction', { in_app: false }));
+  });
+
+  it('sends a type by email only when the account email switch is on', async () => {
+    const user = userEvent.setup();
+    emailMasterOn = true;
+    wrap();
+    await screen.findByText('Omar Fathy');
+    const emailSwitches = screen.getAllByRole('switch').filter((node) => node.getAttribute('aria-checked') !== null);
+    // Every type has an email switch of its own; the first row's is the second switch.
+    const firstEmail = emailSwitches[1];
+    await user.click(firstEmail);
+    await waitFor(() => expect(updatePrefMock).toHaveBeenCalledWith('reaction', { email: true }));
+  });
+
+  it('blocks the email switches while the account-wide email setting is off', async () => {
+    emailMasterOn = false;
+    wrap();
+    await screen.findByText('Omar Fathy');
+    const emailSwitches = screen.getAllByRole('switch').filter((node) => (node as HTMLButtonElement).disabled);
+    expect(emailSwitches.length).toBeGreaterThan(0);
+    emailMasterOn = true;
   });
 });

@@ -37,7 +37,16 @@ export interface Settings {
   email_notifications: boolean;
   who_can_follow: 'everyone' | 'followers';
   who_can_message: 'everyone' | 'followers';
+  who_can_comment: 'everyone' | 'followers' | 'nobody';
+  who_can_see_friends: 'everyone' | 'friends' | 'only_me';
+  discoverable: boolean;
   show_activity_status: boolean;
+}
+
+export interface Activity {
+  visible: boolean;
+  active_now: boolean;
+  last_active_at: string | null;
 }
 
 export interface Me {

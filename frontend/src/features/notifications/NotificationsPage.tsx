@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Switch } from '@/components/ui/Switch';
 import { useI18n } from '@/i18n';
+import { useAuth } from '@/features/auth/AuthProvider';
 import type { AppNotification, NotificationType } from '@/lib/types';
 
 const icons: Record<NotificationType, typeof Bell> = {
@@ -72,6 +73,8 @@ export function NotificationsPage() {
   const [filter, setFilter] = useState<NotificationType | 'all'>('all');
   const list = useQuery({ queryKey: ['notifications', 'list'], queryFn: () => api.notifications.list({ limit: 30 }) });
   const prefs = useQuery({ queryKey: ['notifications', 'prefs'], queryFn: () => api.notifications.preferences() });
+  const { user } = useAuth();
+  const emailAllowed = user?.settings.email_notifications ?? false;
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -80,8 +83,8 @@ export function NotificationsPage() {
   const readOne = useMutation({ mutationFn: (id: string) => api.notifications.read(id), onSuccess: refresh });
   const readAll = useMutation({ mutationFn: () => api.notifications.readAll(), onSuccess: refresh });
   const togglePref = useMutation({
-    mutationFn: ({ type, in_app }: { type: NotificationType; in_app: boolean }) =>
-      api.notifications.updatePreference(type, { in_app }),
+    mutationFn: ({ type, in_app, email }: { type: NotificationType; in_app?: boolean; email?: boolean }) =>
+      api.notifications.updatePreference(type, { in_app, email }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications', 'prefs'] }),
   });
 
@@ -227,12 +230,21 @@ export function NotificationsPage() {
           {order.map((type) => {
             const current = prefs.data?.find((item) => item.type === type);
             return (
-              <li key={type} className="flex items-center justify-between gap-3 py-2">
+              <li key={type} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-2">
                 <span className="text-sm">{t(labelKeys[type])}</span>
                 <Switch
                   checked={current?.in_app ?? true}
                   label={t('notifications.inApp')}
                   onChange={(checked) => togglePref.mutate({ type, in_app: checked })}
+                />
+                {/* Email is the second switch on purpose: the account-wide email setting
+                    in privacy turns the whole channel off, and this one picks the types. */}
+                <Switch
+                  checked={current?.email ?? false}
+                  label={t('notifications.byEmail')}
+                  disabled={!emailAllowed}
+                  hint={emailAllowed ? undefined : t('notifications.emailOffHint')}
+                  onChange={(checked) => togglePref.mutate({ type, email: checked })}
                 />
               </li>
             );

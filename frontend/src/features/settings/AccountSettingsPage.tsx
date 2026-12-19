@@ -9,10 +9,9 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { useI18n } from '@/i18n';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Input, Select } from '@/components/ui/Field';
+import { Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { Switch } from '@/components/ui/Switch';
 import { useToast } from '@/components/ui/Toast';
 
 const passwordSchema = z.object({ current: z.string().min(1), next: z.string().min(10).max(128) });
@@ -32,7 +31,6 @@ export function AccountSettingsPage() {
 
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: () => api.auth.sessions() });
   const history = useQuery({ queryKey: ['login-history'], queryFn: () => api.auth.loginHistory() });
-  const blocks = useQuery({ queryKey: ['blocks'], queryFn: () => api.me.blocks() });
 
   const passwordForm = useForm<PasswordValues>({
     resolver: zodResolver(passwordSchema),
@@ -99,16 +97,6 @@ export function AccountSettingsPage() {
       if (user) setUser({ ...user, two_factor_enabled: false });
       setTotpCode('');
       push(t('settings.twoFactorDisabled'), 'success');
-    } catch (error) {
-      push(error instanceof ApiError ? error.message : t('common.error'), 'error');
-    }
-  };
-
-  const updatePrivacy = async (patch: Record<string, unknown>) => {
-    if (!user) return;
-    try {
-      const settings = await api.me.updateSettings(patch);
-      setUser({ ...user, settings });
     } catch (error) {
       push(error instanceof ApiError ? error.message : t('common.error'), 'error');
     }
@@ -288,65 +276,6 @@ export function AccountSettingsPage() {
               ))}
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <section className="card space-y-2 p-5">
-        <h2 className="text-sm font-semibold">{t('settings.privacySection')}</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Select
-            label={t('settings.whoCanFollow')}
-            value={user.settings.who_can_follow}
-            onChange={(event) => updatePrivacy({ who_can_follow: event.target.value })}
-            options={[
-              { value: 'everyone', label: t('settings.audiencePublic') },
-              { value: 'followers', label: t('settings.whoCanFollowFollowers') },
-            ]}
-          />
-          <Select
-            label={t('settings.whoCanMessage')}
-            value={user.settings.who_can_message}
-            onChange={(event) => updatePrivacy({ who_can_message: event.target.value })}
-            options={[
-              { value: 'everyone', label: t('settings.audiencePublic') },
-              { value: 'followers', label: t('settings.whoCanMessageFollowers') },
-            ]}
-          />
-        </div>
-        <Switch
-          label={t('settings.emailNotifications')}
-          checked={user.settings.email_notifications}
-          onChange={(value) => updatePrivacy({ email_notifications: value })}
-        />
-        <Switch
-          label={t('settings.showActivity')}
-          checked={user.settings.show_activity_status}
-          onChange={(value) => updatePrivacy({ show_activity_status: value })}
-        />
-      </section>
-
-      <section className="card p-5">
-        <h2 className="text-sm font-semibold">{t('settings.blockedSection')}</h2>
-        <div className="mt-2 space-y-2">
-          {blocks.data && blocks.data.length > 0 ? (
-            blocks.data.map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-2 py-1">
-                <span className="text-sm">@{item.username}</span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={async () => {
-                    await api.users.unblock(item.username);
-                    await queryClient.invalidateQueries({ queryKey: ['blocks'] });
-                  }}
-                >
-                  {t('profile.unblock')}
-                </Button>
-              </div>
-            ))
-          ) : (
-            <p className="text-xs text-muted">{t('settings.blockedEmpty')}</p>
-          )}
         </div>
       </section>
 

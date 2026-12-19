@@ -1,4 +1,5 @@
 import type {
+  Activity,
   AdminAnalytics,
   AdminEmailSettings,
   AdminHealth,
@@ -296,6 +297,7 @@ export const api = {
       return rawRequest<Page<UserCard>>(`/users${query ? `?${query}` : ''}`);
     },
     get: (username: string) => rawRequest<PublicUser>(`/users/${username}`),
+    activity: (username: string) => rawRequest<Activity>(`/users/${username}/activity`),
     followers: (username: string, limit = 20, offset = 0) =>
       rawRequest<Page<UserCard>>(`/users/${username}/followers?limit=${limit}&offset=${offset}`),
     following: (username: string, limit = 20, offset = 0) =>

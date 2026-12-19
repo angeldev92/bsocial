@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { Palette, ShieldCheck, UserCog } from 'lucide-react';
+import { Eye, Palette, ShieldCheck, UserCog } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 
@@ -7,6 +7,7 @@ export function SettingsLayout() {
   const { t } = useI18n();
   const tabs = [
     { to: '/settings', label: t('settings.profile'), icon: <UserCog className="h-4 w-4" />, end: true },
+    { to: '/settings/privacy', label: t('settings.privacy'), icon: <Eye className="h-4 w-4" />, end: false },
     { to: '/settings/account', label: t('settings.account'), icon: <ShieldCheck className="h-4 w-4" />, end: false },
     { to: '/settings/appearance', label: t('settings.appearance'), icon: <Palette className="h-4 w-4" />, end: false },
   ];
