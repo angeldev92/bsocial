@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { api } from '@/lib/api';
 import { AuthLayout } from './AuthLayout';
 import { Input } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
@@ -35,6 +36,21 @@ export function LoginPage() {
   if (status === 'authenticated') {
     return <Navigate to="/home" replace />;
   }
+
+  const [facebookReady, setFacebookReady] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void api.facebook
+      .status()
+      .then((result) => {
+        if (alive) setFacebookReady(result.configured);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const onSubmit = async (values: FormValues) => {
     setFormError(null);
@@ -104,6 +120,25 @@ export function LoginPage() {
         <Button type="submit" className="w-full" loading={isSubmitting}>
           {t('nav.signIn')}
         </Button>
+        {facebookReady ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={() => {
+              void (async () => {
+                try {
+                  const { authorize_url } = await api.facebook.start();
+                  window.location.assign(authorize_url);
+                } catch (error) {
+                  setFormError(error instanceof ApiError ? error.message : t('auth.facebookFailed'));
+                }
+              })();
+            }}
+          >
+            {t('auth.continueWithFacebook')}
+          </Button>
+        ) : null}
         <div className="text-center">
           <Link to="/forgot-password" className="text-xs text-muted hover:text-text">
             {t('auth.forgotPassword')}

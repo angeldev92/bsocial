@@ -167,6 +167,21 @@ export const api = {
     list: () => rawRequest<StickerCatalogue>('/stickers'),
   },
 
+  facebook: {
+    status: () => rawRequest<{ configured: boolean }>('/auth/facebook/status'),
+    start: (redirectTo?: string) =>
+      rawRequest<{ authorize_url: string; state: string }>(
+        `/auth/facebook/start${redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : ''}`,
+      ),
+    callback: (input: { code: string; state: string }) =>
+      rawRequest<{ access_token: string; expires_in: number; user: Me }>('/auth/facebook/callback', {
+        method: 'POST',
+        body: input,
+      }),
+    linked: () => rawRequest<{ provider: string; email: string | null; linked_at: string }[]>('/me/linked-accounts'),
+    unlink: () =>
+      rawRequest<{ message: string }>('/me/linked-accounts/facebook', { method: 'DELETE' }),
+  },
   auth: {
     register: (input: { email: string; username: string; display_name: string; password: string }) =>
       rawRequest<AuthResponse>('/auth/register', { method: 'POST', body: input, auth: false }),

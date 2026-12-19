@@ -11,6 +11,7 @@ interface AuthValue {
   status: Status;
   login: (input: { email: string; password: string; totp_code?: string }) => Promise<Me>;
   register: (input: { email: string; username: string; display_name: string; password: string }) => Promise<Me>;
+  adoptSession: (result: { access_token: string; user: Me }) => Me;
   logout: () => Promise<void>;
   refreshUser: () => Promise<Me | null>;
   setUser: (user: Me | null) => void;
@@ -92,6 +93,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyPreferences],
   );
 
+  const adoptSession = useCallback(
+    (result: { access_token: string; user: Me }) => {
+      setAccessToken(result.access_token);
+      setUser(result.user);
+      applyPreferences(result.user);
+      setStatus('authenticated');
+      return result.user;
+    },
+    [applyPreferences],
+  );
+
   const logout = useCallback(async () => {
     try {
       await api.auth.logout();
@@ -114,8 +126,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthValue>(
-    () => ({ user, status, login, register, logout, refreshUser, setUser }),
-    [user, status, login, register, logout, refreshUser],
+    () => ({ user, status, login, register, adoptSession, logout, refreshUser, setUser }),
+    [user, status, login, register, adoptSession, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

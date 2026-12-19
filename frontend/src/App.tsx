@@ -8,6 +8,9 @@ import { NotFoundPage } from '@/features/NotFoundPage';
 // The auth screens carry the form stack (react-hook-form and zod, ~92 kB raw), which the
 // landing page and the feed never use, so they load on demand like every other screen.
 const LoginPage = lazy(() => import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+const FacebookCallbackPage = lazy(() =>
+  import('@/features/auth/FacebookCallbackPage').then((m) => ({ default: m.FacebookCallbackPage })),
+);
 const RegisterPage = lazy(() => import('@/features/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })));
 const VerifyEmailPage = lazy(() =>
   import('@/features/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
@@ -68,6 +71,7 @@ export function App() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/auth/facebook/callback" element={<FacebookCallbackPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
