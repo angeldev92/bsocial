@@ -115,7 +115,7 @@ export function ProfilePage() {
         />
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex items-end gap-4">
-            <div className="-mt-14">
+            <div className="relative z-10 -mt-14">
               <Avatar src={data.avatar_url} name={data.display_name} size="xl" ring />
             </div>
             <div>

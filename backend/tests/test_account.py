@@ -183,3 +183,54 @@ def test_delete_account_anonymizes_and_blocks_login(client, db):
     assert row.username.startswith("deleted_")
     assert row.email.endswith("@deleted.bsocial.invalid")
     assert row.password_hash == "!"
+
+
+def _picture(client, account, colour=(90, 140, 220)) -> str:
+    response = client.post(
+        "/api/v1/media/attachments",
+        files={"file": ("me.png", png_bytes(colour=colour), "image/png")},
+        headers=auth_headers(account["access_token"]),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def test_profile_pictures_are_set_through_the_profile_patch(client, user):
+    """avatar_id and cover_id used to be accepted and quietly dropped."""
+    avatar_id = _picture(client, user)
+    cover_id = _picture(client, user, colour=(200, 120, 60))
+
+    response = client.patch(
+        "/api/v1/me/profile",
+        json={"avatar_id": avatar_id, "cover_id": cover_id},
+        headers=auth_headers(user["access_token"]),
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["avatar_url"]
+    assert body["profile"]["cover"]["id"] == cover_id
+    assert body["profile"]["cover"]["url"]
+
+
+def test_a_profile_picture_has_to_be_your_own_image(client, user, second_user):
+    theirs = _picture(client, second_user)
+
+    response = client.patch(
+        "/api/v1/me/profile",
+        json={"avatar_id": theirs},
+        headers=auth_headers(user["access_token"]),
+    )
+
+    assert response.status_code == 422
+    assert "uploaded" in response.json()["error"]["message"]
+
+
+def test_an_unknown_profile_field_is_refused_not_dropped(client, user):
+    response = client.patch(
+        "/api/v1/me/profile",
+        json={"display_name": "Nadia", "avatar": "not-a-field"},
+        headers=auth_headers(user["access_token"]),
+    )
+
+    assert response.status_code == 422

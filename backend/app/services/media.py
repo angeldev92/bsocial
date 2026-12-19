@@ -305,3 +305,18 @@ def store_attachment(db: Session, user: User, data: bytes, original_name: str | 
     db.add(media)
     db.flush()
     return media
+
+
+def owned_image(db, user, media_id, *, what: str = "picture"):
+    """An id the caller uploaded and that really is an image, or a clear refusal."""
+    if media_id is None:
+        return None
+    from app.core.errors import ValidationError
+    from app.models.media import MediaFile
+
+    media = db.get(MediaFile, media_id)
+    if media is None or media.deleted_at is not None or media.owner_id != user.id:
+        raise ValidationError(f"You can only use an image you uploaded as a {what}")
+    if not (media.mime_type or "").startswith("image/"):
+        raise ValidationError(f"A {what} has to be an image")
+    return media

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from app.models.enums import (
     AudienceVisibility,
@@ -110,6 +110,8 @@ class SettingsUpdate(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     display_name: str | None = Field(default=None, min_length=1, max_length=60)
     bio: str | None = Field(default=None, max_length=320)
     location: str | None = Field(default=None, max_length=80)
@@ -119,6 +121,8 @@ class ProfileUpdate(BaseModel):
     birthday: date | None = None
     birthday_visibility: AudienceVisibility | None = None
     visibility: ProfileVisibility | None = None
+    avatar_id: uuid.UUID | None = None
+    cover_id: uuid.UUID | None = None
 
     @field_validator("display_name")
     @classmethod

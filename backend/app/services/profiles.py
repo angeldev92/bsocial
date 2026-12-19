@@ -327,9 +327,31 @@ def posts_count(db: Session, author: User, viewer: User | None) -> int:
 
 def update_profile(db: Session, user: User, payload: dict, *, ip: str | None = None,
                    user_agent: str | None = None) -> User:
+    from app.services import media as media_service
+
     profile = user.profile
     changed: dict[str, object] = {}
-    for field, value in payload.items():
+    for field, value in list(payload.items()):
+        # The API names the pictures avatar_id and cover_id; the profile stores
+        # media rows, so a picture is swapped here and the old file is cleaned up.
+        if field in {"avatar_id", "cover_id"}:
+            what = "profile picture" if field == "avatar_id" else "cover photo"
+            media = media_service.owned_image(db, user, value, what=what)
+            column = "avatar_media_id" if field == "avatar_id" else "cover_media_id"
+            old_id = getattr(profile, column)
+            if media is None:
+                setattr(profile, column, None)
+                changed[column] = None
+                continue
+            if old_id == media.id:
+                continue
+            setattr(profile, column, media.id)
+            changed[column] = str(media.id)
+            if old_id:
+                previous = db.get(MediaFile, old_id)
+                if previous is not None:
+                    media_service.delete_media(db, previous)
+            continue
         if field == "website" and value is not None:
             value = str(value)
         if getattr(profile, field) != value:
