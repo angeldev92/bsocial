@@ -9,6 +9,8 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PostCard } from '@/features/feed/PostCard';
+import { cn } from '@/lib/utils';
 import { Modal } from '@/components/ui/Modal';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
@@ -20,6 +22,7 @@ export function ProfilePage() {
   const { user: me, status } = useAuth();
   const { push } = useToast();
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<'posts' | 'photos' | 'about'>('posts');
   const [list, setList] = useState<'followers' | 'following' | null>(null);
 
   // The session is restored asynchronously. Asking for a profile before the access
@@ -80,6 +83,12 @@ export function ProfilePage() {
     mutationFn: () => (data?.is_blocked ? api.users.unblock(username) : api.users.block(username)),
     onSuccess: invalidate,
     onError: (err) => push(err instanceof ApiError ? err.message : t('common.error'), 'error'),
+  });
+
+  const postsQuery = useQuery({
+    queryKey: ['user-posts', username],
+    queryFn: () => api.content.byAuthor(username),
+    enabled: !data?.restricted,
   });
 
   if (isLoading) return <SkeletonCard />;
@@ -221,39 +230,112 @@ export function ProfilePage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.3fr_1fr]">
-          <section className="card space-y-4 p-5">
-            <h2 className="text-sm font-semibold">{t('settings.profile')}</h2>
-            {data.bio ? <p className="whitespace-pre-line text-sm leading-relaxed">{data.bio}</p> : null}
-            <dl className="grid gap-2 text-xs text-muted">
-              {data.location ? (
-                <div className="flex items-center gap-2">
-                  <MapPin className="h-3.5 w-3.5" />
-                  <span>{data.location}</span>
-                </div>
-              ) : null}
-              {data.website ? (
-                <div className="flex items-center gap-2">
-                  <Link2 className="h-3.5 w-3.5" />
-                  <a className="link" href={data.website} target="_blank" rel="noreferrer noopener">
-                    {data.website}
-                  </a>
-                </div>
-              ) : null}
-              {data.birthday ? (
-                <div className="flex items-center gap-2">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  <span>{formatDate(data.birthday)}</span>
-                </div>
-              ) : null}
-              <div className="flex items-center gap-2">
-                <Globe className="h-3.5 w-3.5" />
-                <span>{data.is_private ? t('settings.visibilityPrivate') : t('settings.visibilityPublic')}</span>
-              </div>
-            </dl>
-            {!data.bio && !data.location && !data.website && !data.birthday ? (
-              <p className="text-xs text-muted">{t('home.profileCompletion')}: 0%</p>
+          <div className="space-y-4">
+            <nav className="card flex gap-1 overflow-x-auto px-2" role="tablist" aria-label={data.display_name}>
+              {(
+                [
+                  ['posts', t('profile.tab.posts')],
+                  ['photos', t('profile.tab.photos')],
+                  ['about', t('profile.tab.about')],
+                ] as [typeof tab, string][]
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  onClick={() => setTab(key)}
+                  className={cn(
+                    '-mb-px shrink-0 border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-colors sm:px-3 sm:text-sm',
+                    tab === key
+                      ? 'border-[color:var(--primary)] text-[color:var(--text)]'
+                      : 'border-transparent text-muted hover:text-[color:var(--text)]',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+
+            {tab === 'posts' ? (
+              <section className="space-y-3">
+                {postsQuery.isLoading ? <SkeletonCard /> : null}
+                {!postsQuery.isLoading && (postsQuery.data?.items.length ?? 0) === 0 ? (
+                  <EmptyState title={t('profile.noPosts')} body={t('profile.noPostsBody')} />
+                ) : null}
+                {postsQuery.data?.items.map((item) => (
+                  <PostCard
+                    key={item.id}
+                    post={item}
+                    avatarUrl={data.avatar_url}
+                    displayName={data.display_name}
+                    onRemoved={() => void postsQuery.refetch()}
+                  />
+                ))}
+              </section>
             ) : null}
-          </section>
+
+            {tab === 'photos' ? (
+              <section className="card p-4">
+                {(postsQuery.data?.items.flatMap((item) => item.media) ?? []).length === 0 ? (
+                  <EmptyState title={t('profile.noPhotos')} body={t('profile.noPhotosBody')} />
+                ) : (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {postsQuery.data?.items
+                      .flatMap((item) => item.media)
+                      .filter((media) => (media.mime_type ?? 'image/').startsWith('image/'))
+                      .map((media) => (
+                        <a
+                          key={media.id}
+                          href={media.url}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="block aspect-square overflow-hidden rounded-lg bg-surface-2"
+                        >
+                          <img src={media.thumbnail_url ?? media.url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                        </a>
+                      ))}
+                  </div>
+                )}
+              </section>
+            ) : null}
+
+            {tab === 'about' ? (
+              <section className="card space-y-4 p-5">
+                <h2 className="text-sm font-semibold">{t('profile.tab.about')}</h2>
+                {data.bio ? <p className="whitespace-pre-line text-sm leading-relaxed">{data.bio}</p> : null}
+                <dl className="grid gap-2 text-xs text-muted">
+                  {data.location ? (
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>{data.location}</span>
+                    </div>
+                  ) : null}
+                  {data.website ? (
+                    <div className="flex items-center gap-2">
+                      <Link2 className="h-3.5 w-3.5" />
+                      <a className="link" href={data.website} target="_blank" rel="noreferrer noopener">
+                        {data.website}
+                      </a>
+                    </div>
+                  ) : null}
+                  {data.birthday ? (
+                    <div className="flex items-center gap-2">
+                      <CalendarDays className="h-3.5 w-3.5" />
+                      <span>{formatDate(data.birthday)}</span>
+                    </div>
+                  ) : null}
+                  <div className="flex items-center gap-2">
+                    <Globe className="h-3.5 w-3.5" />
+                    <span>{data.is_private ? t('settings.visibilityPrivate') : t('settings.visibilityPublic')}</span>
+                  </div>
+                </dl>
+                {!data.bio && !data.location && !data.website && !data.birthday ? (
+                  <p className="text-xs text-muted">{t('home.profileCompletion')}: 0%</p>
+                ) : null}
+              </section>
+            ) : null}
+          </div>
 
           <aside className="space-y-4">
             <div className="card p-5">

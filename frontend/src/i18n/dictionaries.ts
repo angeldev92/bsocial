@@ -557,6 +557,15 @@ export const dictionaries = {
       you: 'You',
     },
     profile: {
+      tab: {
+        posts: 'Posts',
+        photos: 'Photos',
+        about: 'About',
+      },
+      noPosts: 'No posts yet',
+      noPostsBody: 'Nothing has been posted from this account yet.',
+      noPhotos: 'No photos yet',
+      noPhotosBody: 'Photos from this account will show up here.',
       follow: 'Follow',
       unfollow: 'Unfollow',
       requested: 'Requested',
@@ -1343,6 +1352,15 @@ export const dictionaries = {
       you: 'أنت',
     },
     profile: {
+      tab: {
+        posts: 'البوستات',
+        photos: 'الصور',
+        about: 'نبذة',
+      },
+      noPosts: 'مفيش بوستات لسه',
+      noPostsBody: 'الحساب ده منشرش حاجة لسه.',
+      noPhotos: 'مفيش صور لسه',
+      noPhotosBody: 'صور الحساب ده هتظهر هنا.',
       follow: 'متابعة',
       unfollow: 'إلغاء المتابعة',
       requested: 'طلب مُرسل',
