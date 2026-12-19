@@ -7,6 +7,26 @@
     <meta name="description" content="Bsocial - a modern, open-source social network platform. Connect. Share. Belong." />
     <meta name="theme-color" content="#07060D" />
     <title>Bsocial — Connect. Share. Belong.</title>
+    <script>
+      // Before the bundle loads: apply the theme and direction this browser last used, so a
+      // returning visitor does not see the default theme and then watch it change. The
+      // account's own choice still wins once the session is restored, which is what makes the
+      // theme follow the person to a device they have never used.
+      (function () {
+        try {
+          var theme = localStorage.getItem('bsocial.theme') || 'bsocial-dark';
+          var lang = localStorage.getItem('bsocial.lang');
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme === 'bsocial-light' ? 'light' : 'dark';
+          if (lang === 'ar' || lang === 'en') {
+            document.documentElement.lang = lang;
+            document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+          }
+        } catch (error) {
+          /* A blocked storage must not stop the page from loading. */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
