@@ -80,6 +80,10 @@ class FriendshipStatus(StrEnum):
     DECLINED = "declined"
 
 
+class OAuthProvider(StrEnum):
+    FACEBOOK = "facebook"
+
+
 class EmailTokenPurpose(StrEnum):
     VERIFY_EMAIL = "verify_email"
     RESET_PASSWORD = "reset_password"

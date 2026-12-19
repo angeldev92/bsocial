@@ -81,6 +81,14 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_starttls: bool = True
 
+    # --- outside sign-in -------------------------------------------------
+    # Empty means the feature is off and the API says so, rather than offering a
+    # button that cannot work.
+    facebook_app_id: str = ""
+    facebook_app_secret: str = ""
+    facebook_redirect_uri: str = ""
+    facebook_graph_version: str = "v21.0"
+
     # --- misc -----------------------------------------------------------
     log_level: str = "INFO"
     log_json: bool = True

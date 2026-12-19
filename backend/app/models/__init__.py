@@ -17,6 +17,7 @@ from app.models.groups import Group, GroupInvite, GroupJoinRequest
 from app.models.media import MediaFile
 from app.models.messaging import Conversation, ConversationParticipant, Message
 from app.models.notifications import Notification, NotificationPreference
+from app.models.oauth import OAuthAccount, OAuthState
 from app.models.pages import Page
 from app.models.reels import Reel
 from app.models.reports import ModerationAction, Report
@@ -54,6 +55,8 @@ __all__ = [
     "MediaFile",
     "Message",
     "Notification",
+    "OAuthAccount",
+    "OAuthState",
     "NotificationPreference",
     "Profile",
     "Reel",

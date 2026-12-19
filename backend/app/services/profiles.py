@@ -591,13 +591,22 @@ def deactivate_account(db: Session, user: User, password: str) -> None:
 
 
 def delete_account(db: Session, user: User, password: str, confirm: str) -> None:
-    from app.services import auth as auth_service
-
     if not verify_password(password, user.password_hash):
         raise UnauthorizedError("Password is incorrect")
     if confirm.strip().lower() != user.username:
         raise ValidationError("Type your username exactly to confirm deletion")
-    auth_service.revoke_all_sessions(db, user, reason="account_deleted")
+    anonymize(db, user, reason="account_deleted")
+
+
+def anonymize(db: Session, user: User, *, reason: str) -> None:
+    """Erase who the account belonged to, and leave nothing that points at a person.
+
+    Shared by the deletion screen and the data-deletion callback the outside
+    provider calls, so both paths end in exactly the same state.
+    """
+    from app.services import auth as auth_service
+
+    auth_service.revoke_all_sessions(db, user, reason=reason)
     # Relationships and credentials must not outlive the account: otherwise other
     # accounts keep a "deleted_xxx" user in their followers or block lists.
     for row in db.scalars(
@@ -634,4 +643,4 @@ def delete_account(db: Session, user: User, password: str, confirm: str) -> None
     profile.website = None
     profile.birthday = None
     db.flush()
-    audit.record(db, action="account.deleted", actor_id=user.id, target_type="user", target_id=user.id)
+    audit.record(db, action=f"account.{reason}", actor_id=user.id, target_type="user", target_id=user.id)
