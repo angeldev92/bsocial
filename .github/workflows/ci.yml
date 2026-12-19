@@ -103,8 +103,14 @@ jobs:
           exit 1
       - name: The web container serves the built client
         run: |
-          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
-          curl -fsSI http://localhost:8080/assets/ >/dev/null
+          html="$(curl -fsS http://localhost:8080/)"
+          echo "$html" | grep -q '<div id="root">'
+          # The page is only useful if the bundle it points at is really served:
+          # ask nginx for the exact script the HTML references, not the directory.
+          asset="$(echo "$html" | grep -o '/assets/[^"]*\.js' | head -1)"
+          echo "entry asset: $asset"
+          test -n "$asset"
+          curl -fsS "http://localhost:8080$asset" | head -c 200 | grep -q .
       - name: Migrations ran against the container database
         run: |
           docker compose exec -T api alembic current

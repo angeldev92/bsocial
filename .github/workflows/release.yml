@@ -1,0 +1,46 @@
+name: Release
+
+# A tag is the only thing that publishes images. Pushing to main never does.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  images:
+    name: Publish the API and web images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag must match the version in the code
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' backend/app/__init__.py)
+          tag="${GITHUB_REF_NAME#v}"
+          echo "tag=$tag version=$version"
+          test "$tag" = "$version"
+
+      - name: Log in to the container registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push the API image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/api"
+          docker build --tag "$image:${GITHUB_REF_NAME}" --tag "$image:latest" ./backend
+          docker push "$image:${GITHUB_REF_NAME}"
+          docker push "$image:latest"
+
+      - name: Build and push the web image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/web"
+          docker build --tag "$image:${GITHUB_REF_NAME}" --tag "$image:latest" ./frontend
+          docker push "$image:${GITHUB_REF_NAME}"
+          docker push "$image:latest"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
