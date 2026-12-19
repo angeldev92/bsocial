@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 from app.models.enums import ModerationActionKind, ReportTarget, UserRole, UserStatus
 
@@ -100,6 +100,44 @@ class SettingsOut(BaseModel):
 
 class SettingsUpdate(BaseModel):
     values: dict[str, Any] = Field(min_length=1)
+
+
+class EmailSettingsOut(BaseModel):
+    """The mail configuration as the dashboard sees it: never the password itself."""
+
+    host: str
+    port: int
+    username: str
+    password_set: bool
+    encryption: Literal["starttls", "ssl", "none"]
+    from_name: str
+    from_address: str
+    source: Literal["dashboard", "environment", "console"]
+    configured: bool
+    env_available: bool
+
+
+class EmailSettingsUpdate(BaseModel):
+    """Every field optional: an omitted or empty field keeps what is stored."""
+
+    host: str | None = Field(default=None, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    username: str | None = Field(default=None, max_length=255)
+    password: str | None = Field(default=None, max_length=256)
+    encryption: Literal["starttls", "ssl", "none"] | None = None
+    from_name: str | None = Field(default=None, max_length=120)
+    from_address: EmailStr | None = None
+
+
+class EmailTestRequest(BaseModel):
+    to: EmailStr | None = None
+
+
+class EmailTestResult(BaseModel):
+    ok: bool
+    detail: str
+    error: str | None = None
+    source: Literal["dashboard", "environment", "console"]
 
 
 class HealthOut(BaseModel):

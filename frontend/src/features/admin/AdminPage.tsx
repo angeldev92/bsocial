@@ -14,6 +14,7 @@ import type { AdminUser } from '@/lib/types';
 import {
   AdminOverview,
   AdminTabs,
+  EmailSettings,
   ModerationHistory,
   PlatformSettings,
   SystemPanel,
@@ -86,7 +87,12 @@ export function AdminPage() {
 
       {tab === 'overview' ? <AdminOverview /> : null}
       {tab === 'moderation' ? <ModerationHistory /> : null}
-      {tab === 'settings' ? <PlatformSettings /> : null}
+            {tab === 'settings' ? (
+        <div className="space-y-4">
+          <PlatformSettings />
+          <EmailSettings />
+        </div>
+      ) : null}
       {tab === 'system' ? <SystemPanel /> : null}
 
       {tab === 'users' ? (

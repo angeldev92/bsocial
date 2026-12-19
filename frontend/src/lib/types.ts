@@ -196,6 +196,36 @@ export interface PlatformSettingItem {
   max: number | null;
 }
 
+export interface AdminEmailSettings {
+  host: string;
+  port: number;
+  username: string;
+  password_set: boolean;
+  encryption: 'starttls' | 'ssl' | 'none';
+  from_name: string;
+  from_address: string;
+  source: 'dashboard' | 'environment' | 'console';
+  configured: boolean;
+  env_available: boolean;
+}
+
+export interface EmailSettingsInput {
+  host?: string;
+  port?: number;
+  username?: string;
+  password?: string;
+  encryption?: 'starttls' | 'ssl' | 'none';
+  from_name?: string;
+  from_address?: string;
+}
+
+export interface EmailTestResult {
+  ok: boolean;
+  detail: string;
+  error: string | null;
+  source: 'dashboard' | 'environment' | 'console';
+}
+
 export interface AdminHealth {
   status: string;
   database: string;

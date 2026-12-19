@@ -4,7 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { I18nProvider } from '@/i18n';
 import { ToastProvider } from '@/components/ui/Toast';
-import { AdminOverview, ModerationHistory, PlatformSettings, SystemPanel } from '@/features/admin/AdminDashboard';
+import {
+  AdminOverview,
+  EmailSettings,
+  ModerationHistory,
+  PlatformSettings,
+  SystemPanel,
+} from '@/features/admin/AdminDashboard';
 
 const overviewMock = vi.fn();
 const analyticsMock = vi.fn();
@@ -13,6 +19,9 @@ const settingsMock = vi.fn();
 const saveSettingsMock = vi.fn();
 const healthMock = vi.fn();
 const jobsMock = vi.fn();
+const emailSettingsMock = vi.fn();
+const saveEmailSettingsMock = vi.fn();
+const testEmailMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   ApiError: class ApiError extends Error {},
@@ -25,6 +34,9 @@ vi.mock('@/lib/api', () => ({
       saveSettings: (...args: unknown[]) => saveSettingsMock(...args),
       health: () => healthMock(),
       jobs: () => jobsMock(),
+      emailSettings: () => emailSettingsMock(),
+      saveEmailSettings: (...args: unknown[]) => saveEmailSettingsMock(...args),
+      testEmail: (...args: unknown[]) => testEmailMock(...args),
     },
   },
 }));
@@ -122,6 +134,25 @@ describe('admin dashboard', () => {
       email_failed: 0,
       recent: [],
     });
+    emailSettingsMock.mockReset().mockResolvedValue({
+      host: 'smtp.example.com',
+      port: 587,
+      username: 'mailer',
+      password_set: true,
+      encryption: 'starttls',
+      from_name: 'Bsocial',
+      from_address: 'no-reply@example.com',
+      source: 'dashboard',
+      configured: true,
+      env_available: false,
+    });
+    saveEmailSettingsMock.mockReset().mockResolvedValue({});
+    testEmailMock.mockReset().mockResolvedValue({
+      ok: false,
+      detail: '127.0.0.1:1 did not accept the message',
+      error: 'ConnectionRefusedError: [Errno 111] Connection refused',
+      source: 'dashboard',
+    });
   });
 
   it('shows the real counts and the growth chart', async () => {
@@ -145,6 +176,27 @@ describe('admin dashboard', () => {
     fireEvent.click(toggle);
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
     await waitFor(() => expect(saveSettingsMock).toHaveBeenCalledWith({ registration_open: false }));
+  });
+
+  it('keeps a stored mail password out of the form and out of the save', async () => {
+    wrap(<EmailSettings />);
+    const password = (await screen.findByLabelText(/^password$/i)) as HTMLInputElement;
+    expect(password.value).toBe('');
+    expect(password.placeholder).toMatch(/stored/i);
+    expect(screen.getByText(/sending through the settings on this page/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/sender name/i), { target: { value: 'Bsocial Team' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+
+    await waitFor(() => expect(saveEmailSettingsMock).toHaveBeenCalledWith({ from_name: 'Bsocial Team' }));
+  });
+
+  it('shows why a test email failed', async () => {
+    wrap(<EmailSettings />);
+    fireEvent.click(await screen.findByRole('button', { name: /send test email/i }));
+    await waitFor(() => expect(testEmailMock).toHaveBeenCalled());
+    expect(await screen.findByText(/test email failed/i)).toBeInTheDocument();
+    expect(screen.getByText(/connection refused/i)).toBeInTheDocument();
   });
 
   it('reports health and the email queue', async () => {

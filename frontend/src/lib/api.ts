@@ -1,5 +1,6 @@
 import type {
   AdminAnalytics,
+  AdminEmailSettings,
   AdminHealth,
   AdminJobs,
   AdminOverview,
@@ -9,6 +10,8 @@ import type {
   AdminUser,
   AuditLog,
   AuthResponse,
+  EmailSettingsInput,
+  EmailTestResult,
   Comment,
   CommentPage,
   ConversationOut,
@@ -561,6 +564,11 @@ export const api = {
     settings: () => rawRequest<{ items: PlatformSettingItem[] }>('/admin/settings'),
     saveSettings: (values: Record<string, boolean | number>) =>
       rawRequest<{ items: PlatformSettingItem[] }>('/admin/settings', { method: 'PATCH', body: { values } }),
+    emailSettings: () => rawRequest<AdminEmailSettings>('/admin/email-settings'),
+    saveEmailSettings: (values: EmailSettingsInput) =>
+      rawRequest<AdminEmailSettings>('/admin/email-settings', { method: 'PUT', body: values }),
+    testEmail: (to?: string) =>
+      rawRequest<EmailTestResult>('/admin/email-settings/test', { method: 'POST', body: to ? { to } : {} }),
     health: () => rawRequest<AdminHealth>('/admin/health'),
     jobs: () => rawRequest<AdminJobs>('/admin/jobs'),
   },

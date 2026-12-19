@@ -1,4 +1,10 @@
-"""Email delivery through a pluggable backend, with every message recorded."""
+"""Email delivery through a pluggable backend, with every message recorded.
+
+Where mail goes is decided at send time, not at import time: an administrator can point the
+product at an SMTP server from the dashboard, and the next message uses it. The environment
+stays a fallback for an operator who configures mail in ``.env`` and never opens the
+dashboard.
+"""
 
 from __future__ import annotations
 
@@ -6,27 +12,33 @@ import logging
 import smtplib
 from datetime import datetime, timezone
 from email.message import EmailMessage
+from email.utils import formataddr
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.models import EmailOutbox
+from app.services import email_settings
 
 logger = logging.getLogger("bsocial.email")
 
 
-def _send_smtp(to: str, subject: str, body: str) -> None:
+def _deliver(config: email_settings.EmailConfig, to: str, subject: str, body: str) -> None:
+    """Send one message over SMTP, or raise the reason it could not be sent."""
     message = EmailMessage()
-    message["From"] = settings.email_from
+    message["From"] = formataddr((config.from_name, config.from_address))
     message["To"] = to
     message["Subject"] = subject
     message.set_content(body)
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as client:
-        if settings.smtp_starttls:
+    if config.encryption == "ssl":
+        client = smtplib.SMTP_SSL(config.host, config.port, timeout=20)
+    else:
+        client = smtplib.SMTP(config.host, config.port, timeout=20)
+    with client:
+        if config.encryption == "starttls":
             client.starttls()
-        if settings.smtp_username:
-            client.login(settings.smtp_username, settings.smtp_password)
+        if config.username:
+            client.login(config.username, config.password)
         client.send_message(message)
 
 
@@ -38,20 +50,59 @@ def send_email(
     body: str,
     meta: dict[str, Any] | None = None,
 ) -> EmailOutbox:
+    """Record the message in the outbox, then try to deliver it."""
     record = EmailOutbox(to_address=to, subject=subject, body=body, meta=meta)
     db.add(record)
     db.flush()
-    if settings.email_backend == "smtp" and settings.smtp_host:
+    config = email_settings.resolve(db)
+    if config.backend == "smtp":
         try:
-            _send_smtp(to, subject, body)
+            _deliver(config, to, subject, body)
             record.sent_at = datetime.now(timezone.utc)
         except Exception as exc:  # noqa: BLE001 - delivery failures are recorded, not raised
-            record.error = str(exc)[:2000]
+            record.error = f"{type(exc).__name__}: {exc}"[:2000]
             logger.error("email_delivery_failed", extra={"to": to, "error": str(exc)})
     else:
         record.sent_at = datetime.now(timezone.utc)
         logger.info("email_console", extra={"to": to, "subject": subject, "body": body})
     return record
+
+
+def send_test(db: Session, to: str) -> dict[str, Any]:
+    """Send one message now and report the outcome, including why it failed.
+
+    This is the dashboard's "send a test email" button. It reports the transport's own
+    words rather than a guess, and it never raises: a failure is an answer.
+    """
+    config = email_settings.resolve(db)
+    if config.backend != "smtp":
+        return {
+            "ok": False,
+            "detail": "No SMTP server is configured, so mail is written to the log and the outbox.",
+            "error": None,
+            "source": config.source,
+        }
+    body = (
+        "This is a test message from Bsocial.\n\n"
+        "If you are reading it, the mail settings work: the server accepted the message and "
+        "delivered it to this address.\n\n— Bsocial"
+    )
+    try:
+        _deliver(config, to, "Bsocial test email", body)
+    except Exception as exc:  # noqa: BLE001 - the reason is the point of the endpoint
+        logger.warning("email_test_failed", extra={"to": to, "error": str(exc)})
+        return {
+            "ok": False,
+            "detail": f"{config.host}:{config.port} did not accept the message",
+            "error": f"{type(exc).__name__}: {exc}"[:500],
+            "source": config.source,
+        }
+    return {
+        "ok": True,
+        "detail": f"{config.host}:{config.port} accepted the message for {to}",
+        "error": None,
+        "source": config.source,
+    }
 
 
 def verification_email(display_name: str, link: str) -> tuple[str, str]:

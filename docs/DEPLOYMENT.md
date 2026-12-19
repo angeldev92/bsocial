@@ -451,7 +451,7 @@ is recreated.
 | `RATE_LIMIT_*` | Per-action and global limits on login, registration, uploads, reports and messages. |
 | `MEDIA_ROOT` | Where uploads live inside the `api` container (a named volume in Compose). |
 | `MEDIA_MAX_UPLOAD_MB` / `MEDIA_MAX_VIDEO_MB` | The deployment's ceiling for upload size. See the note below. |
-| `EMAIL_BACKEND` and `SMTP_*` | How mail leaves the system: `console` or SMTP. |
+| `EMAIL_BACKEND` and `SMTP_*` | Fallback mail transport: used when no SMTP host is set in the dashboard. |
 | `LOG_JSON` / `LOG_LEVEL` | Structured logs with a request id on every line, and how chatty they are. |
 
 `SECRET_KEY` is the value that stops the stack from starting when it is wrong: the API
@@ -475,11 +475,31 @@ dashboard without a redeploy, and cannot raise it past what the deployment allow
 above the deployment ceiling, raise `MEDIA_MAX_UPLOAD_MB` (or `MEDIA_MAX_VIDEO_MB`) in `.env`
 first. Every change is recorded in the audit log with the administrator who made it.
 
-**SMTP is not in the dashboard.** Mail is configured only in `.env` (`EMAIL_BACKEND`,
-`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `EMAIL_FROM`),
-because it holds a password. Until `EMAIL_BACKEND=smtp` with a host is set, every message is
-written to the log and to the `email_outbox` table, which is enough to finish a sign-up on a
-fresh install: read the link out of the log with `docker compose logs api | grep -i http`.
+### Mail — the dashboard, with the environment as the fallback
+
+Open `/admin`, then the **Settings** tab, and fill **Email delivery**: SMTP host, port,
+username, password, encryption (STARTTLS on 587, TLS/SSL on 465, or none for a relay on the
+same host), and the sender name and address. This is where mail is set for a normal install;
+nothing in `.env` has to change.
+
+- The password is stored encrypted with `SECRET_KEY` and is never returned by any endpoint.
+  The form says whether one is stored and starts empty; leaving it empty on save keeps the
+  stored one, so you can change the host without retyping it.
+- **Send test email** really sends one now and reports the transport's own words when it
+  fails (connection refused, authentication rejected, certificate error). With no SMTP host
+  set it says so instead of pretending.
+- Every message the product sends (confirmation, password reset) reads this configuration at
+  send time. There is no restart after a change.
+- A field left empty falls back to the environment value (`SMTP_HOST`, `SMTP_PORT`,
+  `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `EMAIL_FROM`). A host set in the
+  dashboard wins over `SMTP_HOST`, which is what lets one deployment override its own
+  `.env`.
+- With no SMTP host anywhere, mail is written to the log and to the `email_outbox` table,
+  which is enough to finish a sign-up on a fresh install: read the link out of the log with
+  `docker compose logs api | grep -i http`.
+
+If the `SECRET_KEY` is changed later, the stored SMTP password can no longer be decrypted and
+reads as not set; enter it again from the dashboard.
 
 ### Before real users: the change list
 
@@ -495,7 +515,7 @@ have; the right column is what goes wrong otherwise.
 | `WEB_BIND=0.0.0.0` only when something else must reach the port | It publishes the port to the network; keep it on loopback when a proxy on the same host is the only thing in front. |
 | TLS in front, then `REFRESH_COOKIE_SECURE=true` | The refresh cookie is `HttpOnly` and `SameSite=Lax`; `Secure` is what keeps it off plain HTTP. |
 | `HSTS_ENABLED=true`, **after** HTTPS works | It tells browsers to refuse HTTP for a year, subdomains included. Turn it on before TLS works and the host locks itself out. |
-| `EMAIL_BACKEND=smtp` with the `SMTP_*` values | Otherwise verification and reset links exist only in the log, and nobody outside the server can finish signing up. |
+| An SMTP account in the dashboard, or `EMAIL_BACKEND=smtp` with the `SMTP_*` values | Otherwise verification and reset links exist only in the log, and nobody outside the server can finish signing up. |
 | A backup on a timer, restored once into a scratch stack | A backup you have never restored is a hope, not a backup. |
 
 The security headers need no configuration and cannot be switched off by a dashboard setting:

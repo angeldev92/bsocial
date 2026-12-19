@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Activity, BarChart3, Database, Flag, HardDrive, Mail, Settings2, ShieldAlert } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
+import type { EmailSettingsInput, EmailTestResult } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -248,6 +249,208 @@ export function PlatformSettings() {
         <Button size="sm" loading={save.isPending} disabled={pending === 0} onClick={() => save.mutate()}>
           {t('common.save')}
         </Button>
+      </div>
+    </section>
+  );
+}
+
+type EmailDraft = {
+  host?: string;
+  port?: string;
+  username?: string;
+  password?: string;
+  encryption?: 'starttls' | 'ssl' | 'none';
+  from_name?: string;
+  from_address?: string;
+};
+
+/**
+ * The mail transport, set from the dashboard.
+ *
+ * The password is never sent back by the API, so the field starts empty with a hint that a
+ * stored one is kept; saving without typing keeps it. "Send test email" asks the server to
+ * try a real delivery now and shows its own words when it fails.
+ */
+export function EmailSettings() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const settings = useQuery({ queryKey: ['admin-email-settings'], queryFn: () => api.admin.emailSettings() });
+  const [draft, setDraft] = useState<EmailDraft>({});
+  const [recipient, setRecipient] = useState('');
+  const [result, setResult] = useState<EmailTestResult | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+
+  const save = useMutation({
+    mutationFn: () => {
+      const payload: EmailSettingsInput = {};
+      if (draft.host !== undefined) payload.host = draft.host;
+      if (draft.port !== undefined && draft.port !== '') payload.port = Number(draft.port);
+      if (draft.username !== undefined) payload.username = draft.username;
+      if (draft.password) payload.password = draft.password;
+      if (draft.encryption) payload.encryption = draft.encryption;
+      if (draft.from_name !== undefined) payload.from_name = draft.from_name;
+      if (draft.from_address !== undefined) payload.from_address = draft.from_address;
+      return api.admin.saveEmailSettings(payload);
+    },
+    onSuccess: () => {
+      setDraft({});
+      setResult(null);
+      setTestError(null);
+      toast.push(t('admin.emailSaved'), 'success');
+      void queryClient.invalidateQueries({ queryKey: ['admin-email-settings'] });
+    },
+    onError: (error) => toast.push(error instanceof ApiError ? error.message : t('common.error'), 'error'),
+  });
+
+  const test = useMutation({
+    mutationFn: () => api.admin.testEmail(recipient.trim() || undefined),
+    onSuccess: (data) => {
+      setTestError(null);
+      setResult(data);
+    },
+    onError: (error) => {
+      setResult(null);
+      setTestError(error instanceof ApiError ? error.message : t('common.error'));
+    },
+  });
+
+  if (settings.isLoading) return <Skeleton className="h-40 w-full" />;
+  const data = settings.data;
+  if (!data) return <EmptyState title={t('common.error')} />;
+  const pending = Object.keys(draft).length;
+
+  const sourceLabel =
+    data.source === 'dashboard'
+      ? t('admin.emailSourceDashboard')
+      : data.source === 'environment'
+        ? t('admin.emailSourceEnvironment')
+        : t('admin.emailSourceConsole');
+
+  return (
+    <section className="card space-y-3 p-5">
+      <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <Mail className="h-4 w-4" />
+        {t('admin.emailTitle')}
+      </h2>
+      <p className="text-xs text-muted">{t('admin.emailHint')}</p>
+      <p className="text-xs font-semibold" role="status">
+        {sourceLabel}
+      </p>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-semibold">
+          {t('admin.emailHost')}
+          <input
+            className="input mt-1 w-full py-1 text-sm"
+            value={draft.host ?? data.host}
+            onChange={(event) => setDraft((current) => ({ ...current, host: event.target.value }))}
+            placeholder="smtp.example.com"
+          />
+        </label>
+        <label className="text-xs font-semibold">
+          {t('admin.emailPort')}
+          <input
+            type="number"
+            min={1}
+            max={65535}
+            className="input mt-1 w-full py-1 text-sm"
+            value={draft.port ?? String(data.port)}
+            onChange={(event) => setDraft((current) => ({ ...current, port: event.target.value }))}
+          />
+        </label>
+        <label className="text-xs font-semibold">
+          {t('admin.emailUsername')}
+          <input
+            className="input mt-1 w-full py-1 text-sm"
+            value={draft.username ?? data.username}
+            onChange={(event) => setDraft((current) => ({ ...current, username: event.target.value }))}
+            autoComplete="off"
+          />
+        </label>
+        <label className="text-xs font-semibold">
+          {t('admin.emailPassword')}
+          <input
+            type="password"
+            className="input mt-1 w-full py-1 text-sm"
+            value={draft.password ?? ''}
+            onChange={(event) => setDraft((current) => ({ ...current, password: event.target.value }))}
+            placeholder={data.password_set ? t('admin.emailPasswordStored') : t('admin.emailPasswordEmpty')}
+            autoComplete="new-password"
+          />
+        </label>
+        <label className="text-xs font-semibold">
+          {t('admin.emailEncryption')}
+          <select
+            className="input mt-1 w-full py-1 text-sm"
+            value={draft.encryption ?? data.encryption}
+            onChange={(event) =>
+              setDraft((current) => ({ ...current, encryption: event.target.value as EmailDraft['encryption'] }))
+            }
+          >
+            <option value="starttls">{t('admin.emailEncryptionStarttls')}</option>
+            <option value="ssl">{t('admin.emailEncryptionSsl')}</option>
+            <option value="none">{t('admin.emailEncryptionNone')}</option>
+          </select>
+        </label>
+        <label className="text-xs font-semibold">
+          {t('admin.emailFromName')}
+          <input
+            className="input mt-1 w-full py-1 text-sm"
+            value={draft.from_name ?? data.from_name}
+            onChange={(event) => setDraft((current) => ({ ...current, from_name: event.target.value }))}
+          />
+        </label>
+        <label className="text-xs font-semibold sm:col-span-2">
+          {t('admin.emailFromAddress')}
+          <input
+            type="email"
+            className="input mt-1 w-full py-1 text-sm"
+            value={draft.from_address ?? data.from_address}
+            onChange={(event) => setDraft((current) => ({ ...current, from_address: event.target.value }))}
+            placeholder="no-reply@example.com"
+          />
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-muted">
+          {data.password_set ? t('admin.emailPasswordSet') : t('admin.emailPasswordMissing')}
+        </span>
+        <Button size="sm" loading={save.isPending} disabled={pending === 0} onClick={() => save.mutate()}>
+          {t('common.save')}
+        </Button>
+      </div>
+
+      <div className="rounded-xl border p-3">
+        <p className="text-xs font-semibold">{t('admin.emailTest')}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            type="email"
+            className="input min-w-48 flex-1 py-1 text-sm"
+            value={recipient}
+            onChange={(event) => setRecipient(event.target.value)}
+            placeholder={t('admin.emailTestPlaceholder')}
+            aria-label={t('admin.emailTestTo')}
+          />
+          <Button size="sm" variant="secondary" loading={test.isPending} onClick={() => test.mutate()}>
+            {t('admin.emailTest')}
+          </Button>
+        </div>
+        {result ? (
+          <p
+            className={`mt-2 text-xs ${result.ok ? 'text-[color:var(--success,#16a34a)]' : 'text-[color:var(--danger,#dc2626)]'}`}
+            role="status"
+          >
+            {result.ok ? t('admin.emailTestOk') : t('admin.emailTestFailed')}: {result.detail}
+            {result.error ? `. ${result.error}` : ''}
+          </p>
+        ) : null}
+        {testError ? (
+          <p className="mt-2 text-xs text-[color:var(--danger,#dc2626)]" role="status">
+            {testError}
+          </p>
+        ) : null}
       </div>
     </section>
   );

@@ -35,6 +35,10 @@ from app.models.pages import Page
 from app.schemas.admin import (
     Analytics,
     AnalyticsPoint,
+    EmailSettingsOut,
+    EmailSettingsUpdate,
+    EmailTestRequest,
+    EmailTestResult,
     HealthOut,
     JobsOut,
     ModerationActionOut,
@@ -44,7 +48,8 @@ from app.schemas.admin import (
     SettingsUpdate,
 )
 from app.schemas.common import Page as PageOf
-from app.services import audit, platform_settings
+from app.services import audit, email_settings, platform_settings
+from app.services import email as email_service
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -199,6 +204,42 @@ def write_settings(payload: SettingsUpdate, db: DbSession, admin: AdminUser) -> 
     )
     db.commit()
     return _settings_payload(db)
+
+
+@router.get("/email-settings", response_model=EmailSettingsOut)
+def read_email_settings(db: DbSession, _: AdminUser) -> EmailSettingsOut:
+    """How mail leaves the server, and where that answer comes from.
+
+    The password is never part of the answer: only whether one is stored.
+    """
+    return EmailSettingsOut(**email_settings.payload(db))
+
+
+@router.put("/email-settings", response_model=EmailSettingsOut)
+def write_email_settings(
+    payload: EmailSettingsUpdate, db: DbSession, admin: AdminUser
+) -> EmailSettingsOut:
+    changes = payload.model_dump(exclude_none=True)
+    applied = email_settings.update(db, changes, actor_id=admin.id)
+    audit.record(
+        db,
+        action="admin.email_settings_updated",
+        actor_id=admin.id,
+        target_type="platform",
+        target_id=None,
+        metadata={"fields": applied},
+    )
+    db.commit()
+    return EmailSettingsOut(**email_settings.payload(db))
+
+
+@router.post("/email-settings/test", response_model=EmailTestResult)
+def test_email_settings(
+    payload: EmailTestRequest, db: DbSession, admin: AdminUser
+) -> EmailTestResult:
+    """Send one real message now and report what the server said."""
+    recipient = str(payload.to) if payload.to else admin.email
+    return EmailTestResult(**email_service.send_test(db, recipient))
 
 
 @router.get("/health", response_model=HealthOut)
