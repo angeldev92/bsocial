@@ -12,24 +12,33 @@ Developed by **BurnMyWallet**. Licensed under the MIT License.
 
 ## Status
 
-Phase 1 is complete and tested, and Phase 2 (posts, feed, reactions and comments) is merged end to end: the feed, composer, reactions and comment threads run against real data with server-enforced visibility. Every feature below is wired end to end: UI → API → PostgreSQL, with permissions and validation enforced on the server.
+All six phases are delivered and tested: accounts, profiles, the social graph, posts and stickers, stories, reels, messenger, groups, pages, search, moderation and the admin dashboard all run end to end against real data. Every feature below is wired UI → API → PostgreSQL, with permissions and validation enforced on the server.
 
 | Area | What works |
 | --- | --- |
 | Accounts | Register, sign in/out, email verification, password reset, account deactivation and deletion |
 | Sessions | JWT access tokens, rotating refresh tokens with reuse detection, device list, per-session revoke, login history |
-| Security | scrypt password hashing, two-factor (TOTP + backup codes), lockout after repeated failures, rate limiting, RBAC, audit log, security headers |
-| Profiles | Display name, bio, location, website, birthday with its own visibility, avatar and cover uploads (validated, resized, WebP), public/private profiles |
+| Security | scrypt password hashing, two-factor (TOTP + backup codes), lockout after repeated failures, rate limits per action, RBAC, audit log, security headers |
+| Profiles | Display name, bio, location, website, gender and birthday with their own audiences, avatar and cover uploads (validated, resized, WebP), public/private profiles |
 | Social graph | Follow/unfollow, follow requests for private profiles, followers/following lists, blocking, people directory |
 | Privacy | Private profiles, per-field visibility, blocked accounts hidden from search, data export |
-| Admin | Platform statistics, account search, suspend/ban/reinstate, audit trail |
+| Posts | Text, up to ten images, link previews, background styles, location, six reaction kinds with per-kind tallies, comments and nested replies, saved and hidden posts |
+| Stickers | 120 stickers from Microsoft Fluent Emoji (MIT), posted on their own or with words, never mixed with attachments |
+| Stories | 24-hour image, video or text stories with a tray, viewers list and expiry |
+| Reels | Vertical video with reactions, comments and shares |
+| Messenger | 1:1 and group conversations over WebSockets, attachments, read state, typing indicators, presence, message requests |
+| Groups | Public and private groups with owner/admin/moderator/member roles, join requests, invites, rules and group posts |
+| Pages | Business and creator pages with team roles, followers and page posts |
+| Search | People, posts, groups, pages and reels with filters |
+| Moderation | Reporting for every reportable type, a staff queue with dismiss/remove/suspend decisions, and a full moderation history |
+| Admin | Dashboard with real counts and a fourteen-day growth chart, analytics, platform settings, system health, the outbound email queue, account search, suspend/ban/reinstate, audit trail |
 | Interface | Four themes (Bsocial Dark, Bsocial Light, Midnight, Ember), Arabic/English with RTL, responsive desktop/mobile layouts, skeletons, toasts, modals |
 
-Phases 3–6 (stories, reels, messenger, groups, pages, search, full moderation) are specified in [docs/ROADMAP.md](docs/ROADMAP.md). The interface deliberately contains no placeholder buttons: anything not built yet is not shown.
+The interface deliberately contains no placeholder buttons: anything not built is not shown. What is deliberately still missing before a busy instance — a shared rate-limit backend, object storage for media, metrics, TLS — is written down in [docs/PRODUCTION-READINESS.md](docs/PRODUCTION-READINESS.md).
 
 ## Stack
 
-- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, PostgreSQL, WebSockets (phase 3)
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, PostgreSQL, WebSockets
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, React Router, React Hook Form, Zod, Lucide
 - **Infrastructure:** Docker, Docker Compose, GitHub Actions
 - **Testing:** Pytest (real PostgreSQL), Vitest, React Testing Library, Playwright
@@ -211,6 +220,8 @@ cd frontend && npm test          # Vitest + React Testing Library
 
 The backend suite starts its own PostgreSQL instance (via `pgserver`) and applies the Alembic migrations, so it exercises the same schema production uses.
 
+Current counts on `main`: **347 backend tests**, **56 frontend tests**, and **3 end-to-end tests** that drive a real browser against the API and a real database. CI runs all three, plus a job that builds both Docker images, boots the Compose stack, waits for `/api/v1/health/ready` and runs the end-to-end suite against it.
+
 ## Running on Windows
 
 **The WSL 2 route below is proposed and has not been tested by the maintainers.** CI and the
@@ -276,6 +287,8 @@ docs/       Architecture, database, roadmap, risks, decisions, API reference
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Database schema](docs/DATABASE.md)
+- [Deploying on a server (Ubuntu and Windows)](docs/DEPLOYMENT.md)
+- [Production readiness](docs/PRODUCTION-READINESS.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Technical risks](docs/RISKS.md)
 - [Coding standards](docs/CODING_STANDARDS.md)
