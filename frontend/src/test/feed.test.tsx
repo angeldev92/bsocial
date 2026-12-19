@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -45,6 +45,7 @@ const post: Post = {
   },
   media: [],
   reaction_count: 0,
+  reaction_counts: {},
   comment_count: 0,
   my_reaction: null,
   saved: false,
@@ -79,13 +80,60 @@ describe('post card', () => {
     expect(screen.getByText('Everyone')).toBeInTheDocument();
   });
 
-  it('reacts through the API and shows the new count', async () => {
-    reactMock.mockResolvedValue({ reaction_count: 1, my_reaction: 'like' });
+  it('picks a reaction kind and shows the per-kind tally', async () => {
+    reactMock.mockResolvedValue({ reaction_count: 1, my_reaction: 'love', reaction_counts: { love: 1 } });
     const user = userEvent.setup();
     wrap(<PostCard post={post} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
-    await user.click(screen.getByRole('button', { name: /like/i }));
-    await waitFor(() => expect(reactMock).toHaveBeenCalledWith('p1', 'like'));
-    await waitFor(() => expect(screen.getByRole('button', { name: /1/ })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /^react$/i }));
+    const picker = screen.getByRole('group', { name: /choose a reaction/i });
+    await user.click(within(picker).getByRole('button', { name: /love/i }));
+    await waitFor(() => expect(reactMock).toHaveBeenCalledWith('p1', 'love'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^love$/i })).toBeInTheDocument());
+  });
+
+  it('moves focus into the picker and closes it on Escape', async () => {
+    const user = userEvent.setup();
+    wrap(<PostCard post={post} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
+    const trigger = screen.getByRole('button', { name: /^react$/i });
+    await user.click(trigger);
+    const picker = screen.getByRole('group', { name: /choose a reaction/i });
+    expect(within(picker).getByRole('button', { name: /^like$/i })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('closes the picker on a click outside it', async () => {
+    const user = userEvent.setup();
+    wrap(<PostCard post={post} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
+    await user.click(screen.getByRole('button', { name: /^react$/i }));
+    expect(screen.getByRole('group', { name: /choose a reaction/i })).toBeInTheDocument();
+    await user.click(screen.getByText('First post from the test suite'));
+    expect(screen.queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
+  });
+
+  it('gives every picker option a 44px touch target', async () => {
+    const user = userEvent.setup();
+    wrap(<PostCard post={post} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
+    await user.click(screen.getByRole('button', { name: /^react$/i }));
+    const options = within(screen.getByRole('group', { name: /choose a reaction/i })).getAllByRole('button');
+    expect(options).toHaveLength(6);
+    for (const option of options) {
+      expect(option.className).toContain('h-11');
+      expect(option.className).toContain('w-11');
+    }
+  });
+
+  it('takes the reaction back when the same kind is picked again', async () => {
+    const reacted: Post = { ...post, my_reaction: 'like', reaction_count: 1, reaction_counts: { like: 1 } };
+    unreactMock.mockResolvedValue({ reaction_count: 0, my_reaction: null, reaction_counts: {} });
+    const user = userEvent.setup();
+    wrap(<PostCard post={reacted} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
+    expect(screen.getAllByText('1').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: /^like$/i }));
+    const picker = screen.getByRole('group', { name: /choose a reaction/i });
+    await user.click(within(picker).getByRole('button', { name: /^like$/i }));
+    await waitFor(() => expect(unreactMock).toHaveBeenCalledWith('p1'));
   });
 
   it('keeps the composer submit disabled until there is text', async () => {
