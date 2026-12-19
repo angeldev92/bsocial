@@ -16,7 +16,7 @@ RUN pip install --upgrade pip && pip install \
     "fastapi>=0.115,<1.0" "uvicorn[standard]>=0.30,<1.0" "sqlalchemy>=2.0,<2.1" \
     "alembic>=1.13,<2.0" "psycopg[binary]>=3.1,<4.0" "pydantic>=2.7,<3.0" \
     "pydantic-settings>=2.3,<3.0" "python-multipart>=0.0.9" "email-validator>=2.1,<3.0" \
-    "pyotp>=2.9,<3.0" "pillow>=10.3,<12.0" "cryptography>=42.0"
+    "pyotp>=2.9,<3.0" "pillow>=10.3,<12.0" "cryptography>=42.0" "httpx>=0.27,<1.0"
 
 COPY alembic.ini ./
 COPY alembic ./alembic
