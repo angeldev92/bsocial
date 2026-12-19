@@ -35,7 +35,7 @@ export function PostPage() {
   return (
     <div className="space-y-4">
       <Link to="/home" className="inline-flex items-center gap-1 text-xs text-muted hover:underline">
-        <ArrowLeft className="h-3.5 w-3.5" />
+        <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
         {t('post.back')}
       </Link>
       <PostCard

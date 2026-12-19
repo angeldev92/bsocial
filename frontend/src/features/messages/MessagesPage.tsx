@@ -374,7 +374,7 @@ export function MessagesPage() {
                     </p>
                   </div>
                 </div>
-                <Link to="/friends" className="text-xs link">
+                <Link to="/friends" className="hidden text-xs link lg:inline">
                   {t('messages.start')}
                 </Link>
               </header>

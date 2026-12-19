@@ -208,7 +208,7 @@ export function Stories() {
                   disabled={open!.index === 0}
                   onClick={() => setOpen({ author: open!.author, index: open!.index - 1 })}
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
                 </Button>
                 <Button
                   size="sm"
@@ -221,7 +221,7 @@ export function Stories() {
                     if (story && !story.seen) markSeen.mutate(story.id);
                   }}
                 >
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
                 </Button>
               </div>
             </div>
