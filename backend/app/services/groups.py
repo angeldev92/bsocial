@@ -41,6 +41,7 @@ from app.models.enums import (
 from app.schemas.content import PostCreate
 from app.schemas.groups import GroupOut
 from app.services import audit, permissions
+from app.services import media as media_service
 
 MAX_NAME = 120
 MAX_DESCRIPTION = 2000
@@ -97,6 +98,8 @@ def serialize(db: Session, viewer: User | None, groups: list[Group]) -> list[Gro
                 my_role=role,
                 is_member=role is not None,
                 can_manage=role in {ContainerRole.OWNER, ContainerRole.ADMIN},
+                avatar=media_service.media_out(db, group.avatar_id),
+                cover=media_service.media_out(db, group.cover_id),
             )
         )
     return out
@@ -285,6 +288,18 @@ def discover(db: Session, viewer: User | None, *, q: str | None = None, limit: i
     return rows, int(total)
 
 
+def _image_id(db: Session, user: User, media_id) -> uuid.UUID | None:
+    """Only the uploader's own image may become a group picture."""
+    if media_id is None:
+        return None
+    media = db.get(MediaFile, media_id)
+    if media is None or media.deleted_at is not None or media.owner_id != user.id:
+        raise ValidationError("You can only use an image you uploaded")
+    if not (media.mime_type or "").startswith("image/"):
+        raise ValidationError("A group picture has to be an image")
+    return media.id
+
+
 def update_group(db: Session, user: User, group: Group, fields: dict) -> Group:
     role = role_of(db, group, user)
     if role not in {ContainerRole.OWNER, ContainerRole.ADMIN}:
@@ -303,6 +318,9 @@ def update_group(db: Session, user: User, group: Group, fields: dict) -> Group:
         if role != ContainerRole.OWNER:
             raise ForbiddenError("Only the owner can change a group's privacy")
         group.privacy = fields["privacy"]
+    for field, column in (("avatar_id", "avatar_id"), ("cover_id", "cover_id")):
+        if field in fields:
+            setattr(group, column, _image_id(db, user, fields[field]))
     db.flush()
     audit.record(db, action="groups.updated", actor_id=user.id, target_type="group", target_id=group.id,
                  metadata={"fields": sorted(fields)})

@@ -97,6 +97,8 @@ export interface Group {
   my_role: GroupRole | null;
   is_member: boolean;
   can_manage: boolean;
+  avatar: Media | null;
+  cover: Media | null;
 }
 
 export interface GroupPage {
@@ -303,6 +305,8 @@ export interface SocialPage {
   is_following: boolean;
   can_manage: boolean;
   can_post: boolean;
+  avatar: Media | null;
+  cover: Media | null;
 }
 
 export interface PageListPage {

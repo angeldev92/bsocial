@@ -45,6 +45,7 @@ from app.models.enums import (
 from app.schemas.content import PostCreate
 from app.schemas.pages import PageOut
 from app.services import audit, permissions
+from app.services import media as media_service
 from app.services import profiles as profile_service
 
 MAX_NAME = 120
@@ -131,6 +132,8 @@ def serialize(db: Session, viewer: User | None, pages: list[Page]) -> list[PageO
                 is_following=role is not None,
                 can_manage=role in {ContainerRole.OWNER, ContainerRole.ADMIN},
                 can_post=role in POSTING_ROLES,
+                avatar=media_service.media_out(db, page.avatar_id),
+                cover=media_service.media_out(db, page.cover_id),
             )
         )
     return out
@@ -218,6 +221,18 @@ def discover(
     return rows, int(total)
 
 
+def _image_id(db: Session, user: User, media_id) -> uuid.UUID | None:
+    """Only the uploader's own image may become a page picture."""
+    if media_id is None:
+        return None
+    media = db.get(MediaFile, media_id)
+    if media is None or media.deleted_at is not None or media.owner_id != user.id:
+        raise ValidationError("You can only use an image you uploaded")
+    if not (media.mime_type or "").startswith("image/"):
+        raise ValidationError("A page picture has to be an image")
+    return media.id
+
+
 def update_page(db: Session, user: User, page: Page, fields: dict) -> Page:
     role = role_of(db, page, user)
     if role not in {ContainerRole.OWNER, ContainerRole.ADMIN}:
@@ -240,6 +255,9 @@ def update_page(db: Session, user: User, page: Page, fields: dict) -> Page:
         if role != ContainerRole.OWNER:
             raise ForbiddenError("Only the owner can change a page's category")
         page.category = fields["category"]
+    for field in ("avatar_id", "cover_id"):
+        if field in fields:
+            setattr(page, field, _image_id(db, user, fields[field]))
     db.flush()
     audit.record(db, action="pages.updated", actor_id=user.id, target_type="page", target_id=page.id,
                  metadata={"fields": sorted(fields)})

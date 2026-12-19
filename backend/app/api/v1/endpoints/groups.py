@@ -27,6 +27,7 @@ from app.schemas.groups import (
 )
 from app.services import content as content_service
 from app.services import groups as group_service
+from app.services import media as media_service
 from app.services import profiles as profile_service
 
 router = APIRouter(prefix="/groups", tags=["groups"])
@@ -219,6 +220,8 @@ def _invite_result(db, group, viewer) -> GroupOut:
         my_role=None,
         is_member=card["is_member"],
         can_manage=False,
+        avatar=media_service.media_out(db, group.avatar_id),
+        cover=media_service.media_out(db, group.cover_id),
     )
 
 

@@ -348,7 +348,17 @@ export const api = {
     }) => rawRequest<Group>('/groups', { method: 'POST', body: input }),
     get: (id: string) => rawRequest<Group>(`/groups/${id}`),
     bySlug: (slug: string) => rawRequest<Group>(`/groups/by-slug/${slug}`),
-    update: (id: string, input: { name?: string; description?: string | null; rules?: string | null; privacy?: GroupPrivacy }) =>
+    update: (
+      id: string,
+      input: {
+        name?: string;
+        description?: string | null;
+        rules?: string | null;
+        privacy?: GroupPrivacy;
+        avatar_id?: string | null;
+        cover_id?: string | null;
+      },
+    ) =>
       rawRequest<Group>(`/groups/${id}`, { method: 'PATCH', body: input }),
     remove: (id: string) => rawRequest<{ message: string }>(`/groups/${id}`, { method: 'DELETE' }),
     join: (id: string, message?: string | null) =>
@@ -469,6 +479,8 @@ export const api = {
         website: string | null;
         location: string | null;
         accent: string;
+        avatar_id: string | null;
+        cover_id: string | null;
       }>,
     ) => rawRequest<SocialPage>(`/pages/${id}`, { method: 'PATCH', body: input }),
     remove: (id: string) => rawRequest<{ message: string }>(`/pages/${id}`, { method: 'DELETE' }),

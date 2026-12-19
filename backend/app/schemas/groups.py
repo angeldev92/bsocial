@@ -8,7 +8,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.models.enums import ContainerRole, GroupJoinStatus, GroupPrivacy
-from app.schemas.user import UserCard
+from app.schemas.user import MediaOut, UserCard
 
 
 class GroupCreate(BaseModel):
@@ -21,6 +21,8 @@ class GroupCreate(BaseModel):
 
 class GroupUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
+    avatar_id: uuid.UUID | None = None
+    cover_id: uuid.UUID | None = None
     description: str | None = Field(default=None, max_length=2000)
     rules: str | None = Field(default=None, max_length=5000)
     privacy: GroupPrivacy | None = None
@@ -38,6 +40,8 @@ class GroupOut(BaseModel):
     my_role: ContainerRole | None
     is_member: bool
     can_manage: bool
+    avatar: MediaOut | None = None
+    cover: MediaOut | None = None
 
 
 class GroupPage(BaseModel):

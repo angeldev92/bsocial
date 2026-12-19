@@ -40,6 +40,12 @@ class Page(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     website: Mapped[str | None] = mapped_column(String(200))
     location: Mapped[str | None] = mapped_column(String(120))
     accent: Mapped[str] = mapped_column(String(9), default="#8b5cf6", nullable=False)
+    avatar_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("media_files.id", ondelete="SET NULL")
+    )
+    cover_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("media_files.id", ondelete="SET NULL")
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     container: Mapped[ContentContainer] = relationship()

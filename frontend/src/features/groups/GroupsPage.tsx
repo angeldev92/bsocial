@@ -12,40 +12,66 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { PostCard } from '@/features/feed/PostCard';
 import { useI18n } from '@/i18n';
+import { cn } from '@/lib/utils';
+
+function GroupCover({ group, className }: { group: Group; className?: string }) {
+  if (group.cover) {
+    return <img src={group.cover.url} alt="" className={cn('h-full w-full object-cover', className)} />;
+  }
+  // No picture yet: a gradient derived from the name, so a group never looks unfinished.
+  const hue = Array.from(group.name).reduce((total, letter) => total + letter.charCodeAt(0), 0) % 360;
+  return (
+    <div
+      className={cn('h-full w-full', className)}
+      style={{ background: `linear-gradient(135deg, hsl(${hue} 70% 45%), hsl(${(hue + 60) % 360} 65% 35%))` }}
+      aria-hidden
+    />
+  );
+}
 
 function GroupCard({ group, onJoin }: { group: Group; onJoin: (group: Group) => void }) {
   const { t } = useI18n();
   return (
-    <article className="flex flex-col gap-2 rounded-2xl border bg-surface p-4">
-      <div className="flex items-start justify-between gap-2">
-        <Link to={`/groups/${group.slug}`} className="min-w-0">
+    <article className="overflow-hidden rounded-2xl border bg-surface">
+      <div className="relative h-24">
+        <GroupCover group={group} />
+        <div className="absolute -bottom-7 start-4 h-16 w-16 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2">
+          {group.avatar ? (
+            <img src={group.avatar.url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span className="grid h-full w-full place-items-center text-sm font-bold text-muted">
+              {group.name.slice(0, 2).toUpperCase()}
+            </span>
+          )}
+        </div>
+        <span className="absolute end-3 top-3 rounded-full bg-black/45 p-1.5 text-white">
+          {group.privacy === 'private' ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
+        </span>
+      </div>
+      <div className="px-4 pb-4 pt-9">
+        <Link to={`/groups/${group.slug}`} className="block min-w-0">
           <h3 className="truncate text-sm font-semibold">{group.name}</h3>
           <p className="text-xs text-muted">
             {group.privacy === 'private' ? t('groups.private') : t('groups.public')} ·{' '}
             {t('groups.members', { count: group.member_count })}
           </p>
         </Link>
-        {group.privacy === 'private' ? (
-          <Lock className="h-4 w-4 shrink-0 text-muted" />
-        ) : (
-          <Globe className="h-4 w-4 shrink-0 text-muted" />
-        )}
-      </div>
-      {group.description ? (
-        <p className="line-clamp-2 text-sm text-muted" dir="auto">
-          {group.description}
-        </p>
-      ) : null}
-      <div className="mt-auto flex items-center gap-2 pt-1">
-        {group.is_member ? (
-          <Link to={`/groups/${group.slug}`} className="btn btn-secondary btn-sm">
-            {t('groups.open')}
-          </Link>
-        ) : (
-          <Button size="sm" onClick={() => onJoin(group)}>
-            {group.privacy === 'private' ? t('groups.requestToJoin') : t('groups.join')}
-          </Button>
-        )}
+        {group.description ? (
+          <p className="mt-1 line-clamp-2 text-sm text-muted" dir="auto">
+            {group.description}
+          </p>
+        ) : null}
+        <div className="mt-3 flex items-center gap-2">
+          {group.is_member ? (
+            <Link to={`/groups/${group.slug}`} className="btn btn-secondary btn-sm">
+              {t('groups.open')}
+            </Link>
+          ) : (
+            <Button size="sm" onClick={() => onJoin(group)}>
+              {group.privacy === 'private' ? t('groups.requestToJoin') : t('groups.join')}
+            </Button>
+          )}
+        </div>
       </div>
     </article>
   );
@@ -193,6 +219,7 @@ export function GroupDetailPage() {
   const queryClient = useQueryClient();
   const [body, setBody] = useState('');
   const [managing, setManaging] = useState(false);
+  const [tab, setTab] = useState<'discussion' | 'about' | 'members' | 'requests'>('discussion');
 
   const group = useQuery({ queryKey: ['group', slug], queryFn: () => api.groups.bySlug(slug) });
   const posts = useQuery({
@@ -254,153 +281,245 @@ export function GroupDetailPage() {
 
   return (
     <div className="space-y-4">
-      <header className="rounded-2xl border bg-surface p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold" dir="auto">
-              {current.name}
-            </h1>
-            <p className="text-xs text-muted">
-              {current.privacy === 'private' ? t('groups.private') : t('groups.public')} ·{' '}
-              {t('groups.members', { count: current.member_count })} · {formatDate(current.created_at)}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {current.can_manage ? (
-              <Button variant="secondary" size="sm" onClick={() => setManaging(true)}>
-                <Settings2 className="h-4 w-4" />
-                {t('groups.manage')}
-              </Button>
-            ) : null}
-            {current.is_member ? (
-              current.my_role === 'owner' ? null : (
-                <Button variant="secondary" size="sm" onClick={() => leave.mutate()} loading={leave.isPending}>
-                  <LogOut className="h-4 w-4" />
-                  {t('groups.leave')}
-                </Button>
-              )
-            ) : (
-              <Button size="sm" onClick={() => join.mutate()} loading={join.isPending}>
-                {current.privacy === 'private' ? t('groups.requestToJoin') : t('groups.join')}
-              </Button>
-            )}
-          </div>
+      <header className="overflow-hidden rounded-2xl border bg-surface">
+        <div className="relative h-40 sm:h-56">
+          <GroupCover group={current} />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
         </div>
-        {current.description ? (
-          <p className="mt-3 text-sm" dir="auto">
-            {current.description}
-          </p>
-        ) : null}
-        {current.rules ? (
-          <details className="mt-3 rounded-xl bg-surface-2 p-3">
-            <summary className="cursor-pointer text-sm font-semibold">{t('groups.rules')}</summary>
-            <p className="mt-2 whitespace-pre-line text-sm text-muted" dir="auto">
-              {current.rules}
-            </p>
-          </details>
-        ) : null}
+        <div className="px-5 pb-0">
+          <div className="-mt-10 flex flex-wrap items-end gap-4 sm:-mt-12">
+            <div className="h-20 w-20 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2 sm:h-24 sm:w-24">
+              {current.avatar ? (
+                <img src={current.avatar.url} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span className="grid h-full w-full place-items-center text-lg font-bold text-muted">
+                  {current.name.slice(0, 2).toUpperCase()}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 pb-1">
+              <h1 className="truncate text-xl font-semibold" dir="auto">
+                {current.name}
+              </h1>
+              <p className="text-xs text-muted">
+                {current.privacy === 'private' ? (
+                  <Lock className="me-1 inline h-3 w-3" />
+                ) : (
+                  <Globe className="me-1 inline h-3 w-3" />
+                )}
+                {current.privacy === 'private' ? t('groups.private') : t('groups.public')} ·{' '}
+                {t('groups.members', { count: current.member_count })} · {formatDate(current.created_at)}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 pb-1">
+              {current.can_manage ? (
+                <Button variant="secondary" size="sm" onClick={() => setManaging(true)}>
+                  <Settings2 className="h-4 w-4" />
+                  {t('groups.manage')}
+                </Button>
+              ) : null}
+              {current.is_member ? (
+                current.my_role === 'owner' ? null : (
+                  <Button variant="secondary" size="sm" onClick={() => leave.mutate()} loading={leave.isPending}>
+                    <LogOut className="h-4 w-4" />
+                    {t('groups.leave')}
+                  </Button>
+                )
+              ) : (
+                <Button size="sm" onClick={() => join.mutate()} loading={join.isPending}>
+                  {current.privacy === 'private' ? t('groups.requestToJoin') : t('groups.join')}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <nav className="mt-4 flex gap-1 overflow-x-auto border-b" role="tablist" aria-label={current.name}>
+            {(
+              [
+                ['discussion', t('groups.tab.discussion')],
+                ['about', t('groups.tab.about')],
+                ['members', t('groups.tab.members')],
+                ...(current.can_manage
+                  ? [['requests', t('groups.tab.requests')] as [typeof tab, string]]
+                  : []),
+              ] as [typeof tab, string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={cn(
+                  '-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors',
+                  tab === key
+                    ? 'border-[color:var(--accent)] text-[color:var(--text)]'
+                    : 'border-transparent text-muted hover:text-[color:var(--text)]',
+                )}
+              >
+                {label}
+                {key === 'requests' && (requests.data?.length ?? 0) > 0 ? (
+                  <span className="ms-1 rounded-full bg-[color:var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {requests.data?.length}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </nav>
+        </div>
       </header>
 
-      {current.is_member ? (
-        <form
-          className="rounded-2xl border bg-surface p-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (body.trim()) post.mutate();
-          }}
-        >
-          <textarea
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            className="input min-h-20"
-            placeholder={t('groups.postPlaceholder')}
-            maxLength={5000}
-            dir="auto"
-          />
-          <div className="mt-2 flex justify-end">
-            <Button type="submit" size="sm" disabled={!body.trim()} loading={post.isPending}>
-              {t('groups.post')}
-            </Button>
-          </div>
-        </form>
+      {tab === 'discussion' ? (
+        <>
+          {current.is_member ? (
+            <form
+              className="rounded-2xl border bg-surface p-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (body.trim()) post.mutate();
+              }}
+            >
+              <textarea
+                value={body}
+                onChange={(event) => setBody(event.target.value)}
+                className="input min-h-20"
+                placeholder={t('groups.postPlaceholder')}
+                maxLength={5000}
+                dir="auto"
+              />
+              <div className="mt-2 flex justify-end">
+                <Button type="submit" size="sm" disabled={!body.trim()} loading={post.isPending}>
+                  {t('groups.post')}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+
+          <section className="space-y-3">
+            {posts.isLoading ? (
+              <Skeleton className="h-32 w-full rounded-2xl" />
+            ) : (posts.data?.items.length ?? 0) === 0 ? (
+              <EmptyState
+                icon={<Users className="h-6 w-6" />}
+                title={t('groups.noPosts')}
+                body={t('groups.noPostsBody')}
+              />
+            ) : (
+              posts.data?.items.map((item) => (
+                <PostCard
+                  key={item.id}
+                  post={item}
+                  avatarUrl={item.author.avatar_url}
+                  displayName={item.author.display_name}
+                  onRemoved={refresh}
+                />
+              ))
+            )}
+          </section>
+        </>
       ) : null}
 
-      {requests.data && requests.data.length > 0 ? (
+      {tab === 'about' ? (
+        <section className="space-y-4 rounded-2xl border bg-surface p-5">
+          <div>
+            <h2 className="text-sm font-semibold">{t('groups.aboutTitle')}</h2>
+            <p className="mt-1 whitespace-pre-line text-sm text-muted" dir="auto">
+              {current.description || t('groups.noDescription')}
+            </p>
+          </div>
+          <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted">{t('groups.privacyTitle')}</dt>
+              <dd>{current.privacy === 'private' ? t('groups.private') : t('groups.public')}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">{t('groups.createdTitle')}</dt>
+              <dd>{formatDate(current.created_at)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">{t('groups.membersTitle')}</dt>
+              <dd>{current.member_count}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">{t('groups.yourRole')}</dt>
+              <dd>{current.my_role ? t(`groups.role.${current.my_role}` as const) : t('groups.notMember')}</dd>
+            </div>
+          </dl>
+          {current.rules ? (
+            <div className="rounded-xl bg-surface-2 p-3">
+              <h3 className="text-sm font-semibold">{t('groups.rules')}</h3>
+              <p className="mt-2 whitespace-pre-line text-sm text-muted" dir="auto">
+                {current.rules}
+              </p>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === 'members' ? (
         <section className="rounded-2xl border bg-surface p-4">
-          <h2 className="mb-2 text-sm font-semibold">{t('groups.requests')}</h2>
-          <ul className="space-y-2">
-            {requests.data.map((request) => (
-              <li key={request.id} className="flex items-center gap-2">
-                <Avatar src={request.user.avatar_url} name={request.user.display_name} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{request.user.display_name}</p>
-                  {request.message ? (
-                    <p className="truncate text-xs text-muted" dir="auto">
-                      {request.message}
-                    </p>
-                  ) : null}
-                </div>
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    await api.groups.approve(current.id, request.id);
-                    refresh();
-                  }}
-                >
-                  <Check className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={async () => {
-                    await api.groups.decline(current.id, request.id);
-                    refresh();
-                  }}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
+          <h2 className="mb-3 text-sm font-semibold">{t('groups.membersTitle')}</h2>
+          <ul className="flex flex-wrap gap-3">
+            {members.data?.items.map((member) => (
+              <li key={member.user.id} className="flex items-center gap-2 rounded-xl bg-surface-2 px-2 py-1.5">
+                <Avatar src={member.user.avatar_url} name={member.user.display_name} size="sm" />
+                <Link to={`/u/${member.user.username}`} className="text-sm">
+                  {member.user.display_name}
+                </Link>
+                {member.role !== 'member' ? (
+                  <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-muted">
+                    {t(`groups.role.${member.role}` as const)}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
         </section>
       ) : null}
 
-      <section className="space-y-3">
-        {posts.isLoading ? (
-          <Skeleton className="h-32 w-full rounded-2xl" />
-        ) : (posts.data?.items.length ?? 0) === 0 ? (
-          <EmptyState icon={<Users className="h-6 w-6" />} title={t('groups.noPosts')} body={t('groups.noPostsBody')} />
-        ) : (
-          posts.data?.items.map((item) => (
-            <PostCard
-              key={item.id}
-              post={item}
-              avatarUrl={item.author.avatar_url}
-              displayName={item.author.display_name}
-              onRemoved={refresh}
-            />
-          ))
-        )}
-      </section>
-
-      <section className="rounded-2xl border bg-surface p-4">
-        <h2 className="mb-2 text-sm font-semibold">{t('groups.membersTitle')}</h2>
-        <ul className="flex flex-wrap gap-3">
-          {members.data?.items.map((member) => (
-            <li key={member.user.id} className="flex items-center gap-2">
-              <Avatar src={member.user.avatar_url} name={member.user.display_name} size="sm" />
-              <Link to={`/u/${member.user.username}`} className="text-sm">
-                {member.user.display_name}
-              </Link>
-              {member.role !== 'member' ? (
-                <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-muted">
-                  {t(`groups.role.${member.role}` as const)}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {tab === 'requests' && current.can_manage ? (
+        <section className="rounded-2xl border bg-surface p-4">
+          <h2 className="mb-2 text-sm font-semibold">{t('groups.requests')}</h2>
+          {requests.data && requests.data.length > 0 ? (
+            <ul className="space-y-2">
+              {requests.data.map((request) => (
+                <li key={request.id} className="flex items-center gap-2">
+                  <Avatar src={request.user.avatar_url} name={request.user.display_name} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{request.user.display_name}</p>
+                    {request.message ? (
+                      <p className="truncate text-xs text-muted" dir="auto">
+                        {request.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      await api.groups.approve(current.id, request.id);
+                      refresh();
+                    }}
+                  >
+                    <Check className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={async () => {
+                      await api.groups.decline(current.id, request.id);
+                      refresh();
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">{t('groups.noRequests')}</p>
+          )}
+        </section>
+      ) : null}
 
       <ManageGroupModal
         open={managing}
@@ -429,6 +548,21 @@ function ManageGroupModal({
   const [description, setDescription] = useState(group.description ?? '');
   const [rules, setRules] = useState(group.rules ?? '');
   const [privacy, setPrivacy] = useState<GroupPrivacy>(group.privacy);
+  const [uploading, setUploading] = useState<'avatar' | 'cover' | null>(null);
+
+  const upload = async (kind: 'avatar' | 'cover', file: File) => {
+    setUploading(kind);
+    try {
+      const media = await api.content.uploadAttachment(file);
+      await api.groups.update(group.id, kind === 'avatar' ? { avatar_id: media.id } : { cover_id: media.id });
+      toast.push(t(kind === 'avatar' ? 'groups.avatarSaved' : 'groups.coverSaved'), 'success');
+      onSaved();
+    } catch (error) {
+      toast.push(error instanceof ApiError ? error.message : t('groups.error'), 'error');
+    } finally {
+      setUploading(null);
+    }
+  };
 
   const save = useMutation({
     mutationFn: () => api.groups.update(group.id, { name, description: description || null, rules: rules || null, privacy }),
@@ -451,6 +585,56 @@ function ManageGroupModal({
 
   return (
     <Modal open={open} onClose={onClose} title={t('groups.manage')}>
+      <div className="mb-4 space-y-3">
+        <div>
+          <span className="mb-1 block text-xs font-semibold text-muted">{t('groups.cover')}</span>
+          <label className="group relative block h-28 cursor-pointer overflow-hidden rounded-xl border">
+            {group.cover ? (
+              <img src={group.cover.url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <GroupCover group={group} />
+            )}
+            <span className="absolute inset-0 grid place-items-center bg-black/45 text-xs font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+              {uploading === 'cover' ? t('common.saving') : t('groups.changeCover')}
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void upload('cover', file);
+                event.target.value = '';
+              }}
+            />
+          </label>
+        </div>
+        <div>
+          <span className="mb-1 block text-xs font-semibold text-muted">{t('groups.avatar')}</span>
+          <label className="group relative block h-20 w-20 cursor-pointer overflow-hidden rounded-full border">
+            {group.avatar ? (
+              <img src={group.avatar.url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span className="grid h-full w-full place-items-center bg-surface-2 text-sm font-bold text-muted">
+                {group.name.slice(0, 2).toUpperCase()}
+              </span>
+            )}
+            <span className="absolute inset-0 grid place-items-center bg-black/45 text-[10px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+              {uploading === 'avatar' ? t('common.saving') : t('groups.changeAvatar')}
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void upload('avatar', file);
+                event.target.value = '';
+              }}
+            />
+          </label>
+        </div>
+      </div>
       <div className="space-y-3">
         <label className="block">
           <span className="label">{t('groups.name')}</span>

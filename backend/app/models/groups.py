@@ -35,6 +35,12 @@ class Group(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         enum_column(GroupPrivacy, "group_privacy"), default=GroupPrivacy.PUBLIC, nullable=False
     )
     rules: Mapped[str | None] = mapped_column(Text)
+    avatar_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("media_files.id", ondelete="SET NULL")
+    )
+    cover_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("media_files.id", ondelete="SET NULL")
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     container: Mapped[ContentContainer] = relationship()

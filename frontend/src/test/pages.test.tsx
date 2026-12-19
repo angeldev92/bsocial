@@ -54,6 +54,8 @@ const basePage: SocialPage = {
   is_following: false,
   can_manage: false,
   can_post: false,
+  avatar: null,
+  cover: null,
 };
 
 function wrap(path = '/pages/nile-roast') {

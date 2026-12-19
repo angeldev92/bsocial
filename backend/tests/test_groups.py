@@ -234,3 +234,61 @@ def test_a_group_post_can_carry_an_attachment(client, user, second_user):
     )
     assert posted.status_code == 201, posted.text
     assert posted.json()["items"][0]["media"][0]["id"] == media_id
+
+
+def _upload_picture(client, account, *, colour=(120, 60, 220)) -> str:
+    from tests.conftest import png_bytes
+
+    response = client.post(
+        "/api/v1/media/attachments",
+        files={"file": ("group.png", png_bytes(colour=colour), "image/png")},
+        headers=auth_headers(account["access_token"]),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def test_a_group_can_carry_an_avatar_and_a_cover(client, user):
+    group = client.post("/api/v1/groups", json={"name": "Picture Group"}, headers=auth_headers(user["access_token"])).json()
+    avatar = _upload_picture(client, user)
+    cover = _upload_picture(client, user, colour=(20, 20, 40))
+
+    updated = client.patch(
+        f"/api/v1/groups/{group['id']}",
+        json={"avatar_id": avatar, "cover_id": cover},
+        headers=auth_headers(user["access_token"]),
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["avatar"]["id"] == avatar
+    assert body["cover"]["id"] == cover
+    # Uploads are re-encoded to webp, so the type is the stored one, not the sent one.
+    assert body["avatar"]["mime_type"] == "image/webp"
+
+    cleared = client.patch(
+        f"/api/v1/groups/{group['id']}",
+        json={"avatar_id": None},
+        headers=auth_headers(user["access_token"]),
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["avatar"] is None
+    assert cleared.json()["cover"]["id"] == cover
+
+
+def test_only_an_image_the_manager_uploaded_can_be_the_group_picture(client, user, second_user):
+    group = client.post("/api/v1/groups", json={"name": "Strict Group"}, headers=auth_headers(user["access_token"])).json()
+    stranger_media = _upload_picture(client, second_user)
+
+    refused = client.patch(
+        f"/api/v1/groups/{group['id']}",
+        json={"avatar_id": stranger_media},
+        headers=auth_headers(user["access_token"]),
+    )
+    assert refused.status_code == 422, refused.text
+
+    not_a_manager = client.patch(
+        f"/api/v1/groups/{group['id']}",
+        json={"avatar_id": _upload_picture(client, user)},
+        headers=auth_headers(second_user["access_token"]),
+    )
+    assert not_a_manager.status_code in (403, 404), not_a_manager.text

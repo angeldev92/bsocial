@@ -209,3 +209,25 @@ def test_page_team_is_private_to_the_team(client, user, second_user):
 def test_a_personal_page_and_a_creator_page_are_just_categories(client, user):
     assert _create(client, user, name="Layla the potter", category="creator").json()["category"] == "creator"
     assert _create(client, user, name="Layla", category="personal").json()["category"] == "personal"
+
+
+def test_a_page_can_carry_an_avatar_and_a_cover(client, user):
+    from tests.conftest import png_bytes
+
+    page = client.post("/api/v1/pages", json={"name": "Picture Page"}, headers=auth_headers(user["access_token"])).json()
+    uploaded = client.post(
+        "/api/v1/media/attachments",
+        files={"file": ("page.png", png_bytes(), "image/png")},
+        headers=auth_headers(user["access_token"]),
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    media = uploaded.json()["id"]
+
+    updated = client.patch(
+        f"/api/v1/pages/{page['id']}",
+        json={"avatar_id": media, "cover_id": media},
+        headers=auth_headers(user["access_token"]),
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["avatar"]["id"] == media
+    assert updated.json()["cover"]["id"] == media

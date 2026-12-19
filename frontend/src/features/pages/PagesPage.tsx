@@ -16,37 +16,52 @@ import { useAuth } from '@/features/auth/AuthProvider';
 
 const CATEGORIES: PageCategory[] = ['business', 'creator', 'personal'];
 
+function pageGradient(page: SocialPage) {
+  return { background: `linear-gradient(120deg, ${page.accent}, #ff7a2f)` };
+}
+
 function PageCard({ page }: { page: SocialPage }) {
   const { t } = useI18n();
   return (
-    <article className="flex flex-col gap-2 rounded-2xl border bg-surface p-4">
-      <div className="flex items-start gap-3">
-        <span
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold text-white"
-          style={{ backgroundColor: page.accent }}
-          aria-hidden
-        >
-          {page.name.slice(0, 1).toUpperCase()}
-        </span>
-        <div className="min-w-0">
-          <Link to={`/pages/${page.slug}`} className="block truncate text-sm font-semibold">
-            {page.name}
-          </Link>
-          <p className="text-xs text-muted">
-            {t(`pages.category.${page.category}` as const)} ·{' '}
-            {page.follower_count === 1 ? t('pages.followerOne') : t('pages.followers', { count: page.follower_count })}
-          </p>
+    <article className="overflow-hidden rounded-2xl border bg-surface">
+      <div className="relative h-20">
+        {page.cover ? (
+          <img src={page.cover.url} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <div className="h-full w-full" style={pageGradient(page)} aria-hidden />
+        )}
+        <div className="absolute -bottom-6 start-4 h-14 w-14 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2">
+          {page.avatar ? (
+            <img src={page.avatar.url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span
+              className="grid h-full w-full place-items-center text-sm font-bold text-white"
+              style={{ backgroundColor: page.accent }}
+              aria-hidden
+            >
+              {page.name.slice(0, 1).toUpperCase()}
+            </span>
+          )}
         </div>
       </div>
-      {page.about ? (
-        <p className="line-clamp-2 text-sm text-muted" dir="auto">
-          {page.about}
-        </p>
-      ) : null}
-      <div className="mt-auto pt-1">
-        <Link to={`/pages/${page.slug}`} className="btn btn-secondary btn-sm">
-          {page.can_manage ? t('pages.manage') : t('pages.open')}
+      <div className="px-4 pb-4 pt-8">
+        <Link to={`/pages/${page.slug}`} className="block truncate text-sm font-semibold">
+          {page.name}
         </Link>
+        <p className="text-xs text-muted">
+          {t(`pages.category.${page.category}` as const)} ·{' '}
+          {page.follower_count === 1 ? t('pages.followerOne') : t('pages.followers', { count: page.follower_count })}
+        </p>
+        {page.about ? (
+          <p className="mt-1 line-clamp-2 text-sm text-muted" dir="auto">
+            {page.about}
+          </p>
+        ) : null}
+        <div className="mt-3">
+          <Link to={`/pages/${page.slug}`} className="btn btn-secondary btn-sm">
+            {page.can_manage ? t('pages.manage') : t('pages.open')}
+          </Link>
+        </div>
       </div>
     </article>
   );
@@ -285,54 +300,120 @@ export function PageDetailPage() {
     return <EmptyState title={t('pages.notFound')} body={t('pages.notFoundBody')} />;
   }
 
+  const changeImage = async (kind: 'avatar' | 'cover', file: File) => {
+    try {
+      const media = await api.content.uploadAttachment(file);
+      await api.pages.update(page.id, kind === 'avatar' ? { avatar_id: media.id } : { cover_id: media.id });
+      toast.push(t(kind === 'avatar' ? 'pages.photoSaved' : 'pages.coverSaved'), 'success');
+      void queryClient.invalidateQueries({ queryKey: ['page', slug] });
+      void queryClient.invalidateQueries({ queryKey: ['pages'] });
+    } catch (error) {
+      toast.push(error instanceof ApiError ? error.message : t('pages.error'), 'error');
+    }
+  };
+
   const isOwner = page.my_role === 'owner';
 
   return (
     <div className="space-y-4">
       <section className="overflow-hidden rounded-2xl border bg-surface">
-        <div className="h-24" style={{ background: `linear-gradient(120deg, ${page.accent}, #ff7a2f)` }} />
-        <div className="flex flex-wrap items-start justify-between gap-3 p-4">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold" dir="auto">
-              {page.name}
-            </h1>
-            <p className="mt-0.5 text-xs text-muted">
-              {t(`pages.category.${page.category}` as const)} ·{' '}
-              {page.follower_count === 1 ? t('pages.followerOne') : t('pages.followers', { count: page.follower_count })}{' '}
-              · {t('pages.posts', { count: page.post_count })}
-            </p>
-            {page.about ? (
-              <p className="mt-2 max-w-2xl text-sm text-muted" dir="auto">
-                {page.about}
-              </p>
-            ) : null}
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-              {page.website ? (
-                <a className="link" href={page.website} target="_blank" rel="noreferrer noopener">
-                  {page.website}
-                </a>
+        <div className="relative h-40 sm:h-56">
+          {page.cover ? (
+            <img src={page.cover.url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <div className="h-full w-full" style={pageGradient(page)} aria-hidden />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+          {page.can_manage ? (
+            <label className="absolute end-3 top-3 cursor-pointer rounded-full bg-black/50 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur">
+              {t('pages.changeCover')}
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void changeImage('cover', file);
+                  event.target.value = '';
+                }}
+              />
+            </label>
+          ) : null}
+        </div>
+        <div className="px-5 pb-4">
+          <div className="-mt-10 flex flex-wrap items-end gap-4 sm:-mt-12">
+            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-4 border-[color:var(--surface)] bg-surface-2 sm:h-24 sm:w-24">
+              {page.avatar ? (
+                <img src={page.avatar.url} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span
+                  className="grid h-full w-full place-items-center text-xl font-bold text-white"
+                  style={{ backgroundColor: page.accent }}
+                  aria-hidden
+                >
+                  {page.name.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              {page.can_manage ? (
+                <label className="absolute inset-0 grid cursor-pointer place-items-center bg-black/45 text-[10px] font-semibold text-white opacity-0 transition-opacity hover:opacity-100">
+                  {t('pages.changePhoto')}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void changeImage('avatar', file);
+                      event.target.value = '';
+                    }}
+                  />
+                </label>
               ) : null}
-              {page.location ? <span className="text-muted">{page.location}</span> : null}
+            </div>
+            <div className="min-w-0 flex-1 pb-1">
+              <h1 className="truncate text-xl font-bold" dir="auto">
+                {page.name}
+              </h1>
+              <p className="mt-0.5 text-xs text-muted">
+                {t(`pages.category.${page.category}` as const)} ·{' '}
+                {page.follower_count === 1
+                  ? t('pages.followerOne')
+                  : t('pages.followers', { count: page.follower_count })}{' '}
+                · {t('pages.posts', { count: page.post_count })}
+              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-3 text-xs">
+                {page.website ? (
+                  <a className="link" href={page.website} target="_blank" rel="noreferrer noopener">
+                    {page.website}
+                  </a>
+                ) : null}
+                {page.location ? <span className="text-muted">{page.location}</span> : null}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 pb-1">
+              {page.my_role ? (
+                <span className="rounded-full border px-2 py-1 text-[11px] font-semibold text-muted">
+                  {t(`pages.role.${page.my_role}` as const)}
+                </span>
+              ) : (
+                <Button size="sm" onClick={() => follow.mutate()} loading={follow.isPending}>
+                  <Users className="h-4 w-4" />
+                  {t('pages.follow')}
+                </Button>
+              )}
+              {page.is_following && page.my_role === 'member' ? (
+                <Button size="sm" variant="secondary" onClick={() => follow.mutate()} loading={follow.isPending}>
+                  <UserMinus className="h-4 w-4" />
+                  {t('pages.unfollow')}
+                </Button>
+              ) : null}
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {page.my_role ? (
-              <span className="rounded-full border px-2 py-1 text-[11px] font-semibold text-muted">
-                {t(`pages.role.${page.my_role}` as const)}
-              </span>
-            ) : (
-              <Button size="sm" onClick={() => follow.mutate()} loading={follow.isPending}>
-                <Users className="h-4 w-4" />
-                {t('pages.follow')}
-              </Button>
-            )}
-            {page.is_following && page.my_role === 'member' ? (
-              <Button size="sm" variant="secondary" onClick={() => follow.mutate()} loading={follow.isPending}>
-                <UserMinus className="h-4 w-4" />
-                {t('pages.unfollow')}
-              </Button>
-            ) : null}
-          </div>
+          {page.about ? (
+            <p className="mt-3 max-w-2xl text-sm text-muted" dir="auto">
+              {page.about}
+            </p>
+          ) : null}
         </div>
       </section>
 

@@ -174,6 +174,26 @@ def media_url(media: MediaFile | None) -> str | None:
     return f"/api/v1/media/{media.id}"
 
 
+def media_out(db: Session, media_id: uuid.UUID | None):
+    """The public shape of one media row, or None when it is gone."""
+    from app.schemas.user import MediaOut
+
+    if media_id is None:
+        return None
+    media = db.get(MediaFile, media_id)
+    if media is None or media.deleted_at is not None:
+        return None
+    return MediaOut(
+        id=media.id,
+        kind=media.kind.value,
+        mime_type=media.mime_type,
+        width=media.width,
+        height=media.height,
+        url=media_url(media) or "",
+        thumbnail_url=f"/api/v1/media/{media.id}?variant=thumb" if media.thumbnail_key else None,
+    )
+
+
 def store_image(db: Session, user: User, data: bytes, kind: MediaKind, original_name: str | None = None) -> MediaFile:
     # An administrator may lower the image limit from the dashboard; the configured
     # value stays a hard ceiling, so a setting can never raise it past the deployment's.

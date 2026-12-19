@@ -8,7 +8,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.models.enums import ContainerRole, PageCategory
-from app.schemas.user import UserCard
+from app.schemas.user import MediaOut, UserCard
 
 
 class PageCreate(BaseModel):
@@ -23,6 +23,8 @@ class PageCreate(BaseModel):
 
 class PageUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
+    avatar_id: uuid.UUID | None = None
+    cover_id: uuid.UUID | None = None
     category: PageCategory | None = None
     about: str | None = Field(default=None, max_length=2000)
     website: str | None = Field(default=None, max_length=200)
@@ -46,6 +48,8 @@ class PageOut(BaseModel):
     is_following: bool
     can_manage: bool
     can_post: bool
+    avatar: MediaOut | None = None
+    cover: MediaOut | None = None
 
 
 class PageMemberOut(BaseModel):
