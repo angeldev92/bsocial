@@ -131,6 +131,7 @@ def serialize(db: Session, viewer: User | None, pages: list[Page]) -> list[PageO
                 website=page.website,
                 location=page.location,
                 accent=page.accent,
+                privacy=page.privacy,
                 created_at=page.created_at,
                 follower_count=_follower_count(db, page),
                 post_count=_post_count(db, page),
@@ -257,6 +258,8 @@ def update_page(db: Session, user: User, page: Page, fields: dict) -> Page:
         page.location = (fields["location"] or "").strip() or None
     if fields.get("accent"):
         page.accent = fields["accent"].lower()
+    if "privacy" in fields:
+        page.privacy = fields["privacy"]
     if fields.get("category"):
         if role != ContainerRole.OWNER:
             raise ForbiddenError("Only the owner can change a page's category")

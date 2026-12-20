@@ -24,7 +24,7 @@ from app.models.enums import ContainerKind, FollowStatus, MediaKind, UserRole, U
 from app.schemas.content import PostSource
 from app.schemas.stories import PageStoryCard, StoryOut
 from app.schemas.user import MediaOut
-from app.services import audit
+from app.services import audit, permissions
 from app.services import media as media_service
 from app.services import pages as page_service
 from app.services import profiles as profile_service
@@ -175,10 +175,9 @@ def can_view_story(db: Session, story: Story, viewer: User | None) -> bool:
     if story.deleted_at is not None or story.expires_at <= now():
         return False
     if story.container_id is not None:
-        # A page is public, so its story is: the page is the audience, not the person
-        # who pressed publish, and a deleted page has no audience at all.
-        page = page_of(db, story)
-        return page is not None and page.deleted_at is None
+        # The page is the audience, not the person who pressed publish, so its own setting
+        # decides: the same rule that decides who may read the page's posts and reels.
+        return permissions.can_view_page(db, page_of(db, story), viewer)
     author = db.get(User, story.author_id)
     if author is None or author.status != UserStatus.ACTIVE:
         return False
