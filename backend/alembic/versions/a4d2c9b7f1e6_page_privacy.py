@@ -4,6 +4,13 @@ A page had no audience of its own: `permissions` treated every page as public an
 gate was whether the page still existed. This adds the setting, defaulting to public, which
 is what every existing page already was.
 
+Rolling this back does not touch any content row: posts, reels and stories stay exactly where
+they are. What it removes is the audience selection itself, so every page becomes public
+again the moment the column is gone. Re-upgrading does not bring the old settings back,
+because the column is recreated with its default: a page that was followers-only comes back
+public, and the team has to choose its audience again. Say that plainly before approving a
+rollback.
+
 Revision ID: a4d2c9b7f1e6
 Revises: 9f2a7c4d1e83
 Create Date: 2026-12-20
@@ -35,7 +42,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Nothing is lost here: the column only ever narrows an audience, and dropping it makes
-    # every page public again, which is what a database without the setting behaves like.
+    # No content row is touched, but the audience selection is: dropping the column makes
+    # every page public again, and re-upgrading recreates it with the default, so a page that
+    # was followers-only comes back public. That is a visible change, not a quiet one.
     op.drop_index('ix_pages_privacy', table_name='pages')
     op.drop_column('pages', 'privacy')

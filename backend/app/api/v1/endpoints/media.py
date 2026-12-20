@@ -87,8 +87,8 @@ def get_media(
     if media is None or media.deleted_at is not None:
         raise NotFoundError("Media not found")
 
-    # Deny by default. A post attachment follows the post it belongs to; anything
-    # else (avatar, cover, unattached upload) follows the owner's profile.
+    # Deny by default. A file is exactly as visible as the thing it belongs to: the post,
+    # the reel, or the story. Only an unattached upload falls back to its owner's profile.
     owner = db.get(User, media.owner_id)
     link = (
         db.query(PostMedia).filter(PostMedia.media_id == media.id).first()
@@ -96,21 +96,37 @@ def get_media(
         else None
     )
     if link is not None:
-        # An attached file is exactly as visible as the post it belongs to: no
-        # wider fallback, or a private post's photo would leak through its owner.
+        # No wider fallback, or a private post's photo would leak through its owner.
         from app.models import Post
 
         post = db.get(Post, link.post_id)
         allowed = post is not None and permissions.can_view_content(db, post.content, viewer)
+        # Cacheable by a shared cache only when an anonymous visitor could read it too.
+        restricted = post is None or not permissions.can_view_content(db, post.content, None)
     else:
-        # A reel video follows its reel, for the same reason.
-        from app.models import Reel
+        from app.models import Reel, Story
 
         reel = db.scalar(db.query(Reel).filter(Reel.media_id == media.id))
+        story = None
+        if reel is None:
+            # A story's picture or video follows the story: the same entitlement that
+            # decides whether the story itself may be read, page setting included.
+            story = db.scalar(
+                db.query(Story).filter(Story.media_id == media.id, Story.deleted_at.is_(None))
+            )
         if reel is not None:
             allowed = permissions.can_view_content(db, reel.content, viewer)
+            restricted = not permissions.can_view_content(db, reel.content, None)
+        elif story is not None:
+            from app.services import stories as story_service
+
+            allowed = story_service.can_view_story(db, story, viewer)
+            # A story expires and is scoped to an audience, so it is never cached publicly,
+            # not even a personal one on a public profile.
+            restricted = True
         else:
             allowed = owner is not None and profile_service.can_view_profile(db, owner, viewer)
+            restricted = owner is None or owner.profile.visibility != ProfileVisibility.PUBLIC
     if not allowed:
         raise NotFoundError("Media not found")
 
@@ -119,6 +135,5 @@ def get_media(
     if not path.exists():
         raise NotFoundError("Media not found")
 
-    is_public = owner is not None and owner.profile.visibility == ProfileVisibility.PUBLIC
-    cache_control = "public, max-age=31536000, immutable" if is_public else "private, no-store, max-age=0"
+    cache_control = "private, no-store, max-age=0" if restricted else "public, max-age=31536000, immutable"
     return FileResponse(path, media_type=media.mime_type, headers={"cache-control": cache_control})

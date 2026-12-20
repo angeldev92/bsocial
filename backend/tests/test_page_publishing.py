@@ -353,3 +353,31 @@ def test_a_followers_page_is_still_findable(client, user):
     assert by_slug.status_code == 200
     assert by_slug.json()["privacy"] == "followers"
     assert by_slug.json()["can_post"] is False
+
+
+def test_an_explicit_null_audience_is_refused_and_changes_nothing(client, user):
+    page = _page(client, user)
+    assert _set_privacy(client, user, page["id"], "followers").status_code == 200
+
+    refused = client.patch(
+        f"/api/v1/pages/{page['id']}",
+        json={"privacy": None},
+        headers=auth_headers(user["access_token"]),
+    )
+    assert refused.status_code == 422, refused.text
+
+    seen = client.get(f"/api/v1/pages/{page['id']}", headers=auth_headers(user["access_token"]))
+    assert seen.json()["privacy"] == "followers"
+
+
+def test_leaving_the_audience_out_keeps_the_current_one(client, user):
+    page = _page(client, user)
+    assert _set_privacy(client, user, page["id"], "followers").status_code == 200
+
+    renamed = client.patch(
+        f"/api/v1/pages/{page['id']}",
+        json={"about": "Still a roastery."},
+        headers=auth_headers(user["access_token"]),
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["privacy"] == "followers"

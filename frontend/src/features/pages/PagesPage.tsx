@@ -482,13 +482,14 @@ export function PageDetailPage() {
                 displayName={page.name}
                 onCreated={published}
                 pageId={page.id}
+                pageAudience={page.privacy}
                 variant="plain"
                 placeholder={t('pages.composerPlaceholder')}
               />
             ) : publishKind === 'story' ? (
-              <StoryComposer inline pageId={page.id} onCreated={published} />
+              <StoryComposer inline pageId={page.id} pageAudience={page.privacy} onCreated={published} />
             ) : (
-              <ReelComposer inline pageId={page.id} onCreated={published} />
+              <ReelComposer inline pageId={page.id} pageAudience={page.privacy} onCreated={published} />
             )}
           </div>
         </section>
@@ -598,7 +599,9 @@ export function PageDetailPage() {
                 <option value="public">{t('pages.audiencePublic')}</option>
                 <option value="followers">{t('pages.audienceFollowers')}</option>
               </select>
-              <p className="mt-2 text-[11px] text-muted">{t('pages.followersOnlyBody')}</p>
+              <p className="mt-2 text-[11px] text-muted">
+                {page.privacy === 'followers' ? t('pages.followersNote') : t('pages.publicNote')}
+              </p>
             </section>
           ) : null}
 

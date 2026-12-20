@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.enums import ContainerRole, PageCategory, PagePrivacy
 from app.schemas.user import MediaOut, UserCard
@@ -32,6 +32,19 @@ class PageUpdate(BaseModel):
     accent: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     # Who may read what the page publishes. The page stays findable either way.
     privacy: PagePrivacy | None = None
+
+    @model_validator(mode="after")
+    def _audience_has_no_null_state(self) -> PageUpdate:
+        """An explicit null is a client error, not a silent no-op.
+
+        The column is not nullable and "no audience" is not a state a page can be in, so
+        sending null is refused with a 422 instead of reaching the database. Leaving the
+        field out still means "change nothing", which is what every other optional field
+        here does.
+        """
+        if "privacy" in self.model_fields_set and self.privacy is None:
+            raise ValueError("A page's audience must be 'public' or 'followers'")
+        return self
 
 
 class PageOut(BaseModel):

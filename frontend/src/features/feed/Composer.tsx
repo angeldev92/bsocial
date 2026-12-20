@@ -22,6 +22,7 @@ export function Composer({
   displayName,
   onCreated,
   pageId,
+  pageAudience = 'public',
   variant = 'card',
   placeholder,
 }: {
@@ -30,6 +31,8 @@ export function Composer({
   onCreated: (post: Post | null) => void;
   /** Publish as this page instead of as the signed-in person. */
   pageId?: string;
+  /** Who the page shares with, so the audience shown is the one the server will use. */
+  pageAudience?: 'public' | 'followers';
   /** `plain` drops the card wrapper so a page can own the surface around it. */
   variant?: 'card' | 'plain';
   /** Overrides the writing prompt, so a page asks in its own words. */
@@ -237,9 +240,16 @@ export function Composer({
             ) : null}
           </div>
           {pageId ? (
-            <span className="composer-chip gap-1 whitespace-nowrap" title={t('pages.publicNote')}>
-              <Globe2 className="h-3.5 w-3.5 shrink-0" />
-              {t('feed.public')}
+            <span
+              className="composer-chip gap-1 whitespace-nowrap"
+              title={pageAudience === 'followers' ? t('pages.followersNote') : t('pages.publicNote')}
+            >
+              {pageAudience === 'followers' ? (
+                <Users className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Globe2 className="h-3.5 w-3.5 shrink-0" />
+              )}
+              {pageAudience === 'followers' ? t('feed.followers') : t('feed.public')}
             </span>
           ) : (
             <>

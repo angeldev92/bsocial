@@ -194,6 +194,16 @@ describe('pages', () => {
     await waitFor(() => expect(updateMock).toHaveBeenCalledWith('pg1', { privacy: 'followers' }));
   });
 
+  it('shows the author the audience the server will actually use', async () => {
+    bySlugMock.mockResolvedValue({ ...basePage, privacy: 'followers', my_role: 'owner', can_manage: true, can_post: true });
+    wrap();
+
+    // The composer chip and the owner's help text both say followers, not "Everyone".
+    const chip = await screen.findByTitle(/only the page’s followers and team/i);
+    expect(chip).toHaveTextContent('Followers');
+    expect(screen.queryByTitle(/pages publish publicly/i)).not.toBeInTheDocument();
+  });
+
   it('tells a stranger that a followers page shares with its followers', async () => {
     bySlugMock.mockResolvedValue({ ...basePage, privacy: 'followers' });
     wrap();
