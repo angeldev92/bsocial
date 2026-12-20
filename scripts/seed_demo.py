@@ -1099,6 +1099,91 @@ def backdate(posts: list[dict], days: int, database_url: str, reels: list[dict] 
     return updated
 
 
+def top_up_reactions(
+    base_url: str,
+    personas: list[Persona],
+    password: str,
+    database_url: str,
+    seed: int,
+) -> int:
+    """Bring every post up to its reaction target, sending only what is missing.
+
+    A repeated reaction answers 200 either way, so a blind top-up spends most of
+    its requests on people who already reacted. This reads who reacted from the
+    database (a demo-only step, like --backdate) and sends only the difference.
+    """
+    try:
+        import psycopg  # type: ignore
+    except ModuleNotFoundError:
+        log("  ! psycopg is not installed here; skipping the top-up")
+        return 0
+    if not database_url:
+        log("  ! no --database-url or DATABASE_URL; skipping the top-up")
+        return 0
+
+    for persona in personas:
+        client = Client(base_url)
+        register_or_login(client, persona, password)
+
+    url = database_url.replace("postgresql+psycopg://", "postgresql://")
+    with psycopg.connect(url) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT p.id::text, u.username
+                FROM posts p
+                JOIN content c ON c.id = p.content_id
+                JOIN users u ON u.id = c.author_id
+                """
+            )
+            posts = cursor.fetchall()
+            cursor.execute(
+                """
+                SELECT r.target_id::text, u.username
+                FROM reactions r JOIN users u ON u.id = r.user_id
+                WHERE r.target_type = 'post'
+                """
+            )
+            reacted: dict[str, set[str]] = {}
+            for target_id, username in cursor.fetchall():
+                reacted.setdefault(target_id, set()).add(username)
+            cursor.execute(
+                """
+                SELECT follower.username, followed.username
+                FROM follows f
+                JOIN users follower ON follower.id = f.follower_id
+                JOIN users followed ON followed.id = f.following_id
+                """
+            )
+            followers: dict[str, list[str]] = {}
+            for follower, followed in cursor.fetchall():
+                followers.setdefault(followed, []).append(follower)
+
+    by_username = {persona.username: persona for persona in personas}
+    sent = 0
+    for post_id, author in posts:
+        existing = reacted.get(post_id, set())
+        post_rng = random.Random(f"{seed}:engage:{post_id}")
+        wanted = capped(engagement_shape(post_rng, comments=False), len(personas) - 1)
+        if wanted <= len(existing):
+            continue
+        # Followers of the author first, then the rest of the crowd, and nobody twice.
+        head = sorted(name for name in followers.get(author, []) if name in by_username and name != author)
+        tail = sorted(name for name in by_username if name not in set(head) and name != author)
+        post_rng.shuffle(tail)
+        pool = [name for name in head + tail if name not in existing]
+        for name in pool[: wanted - len(existing)]:
+            client = Client(base_url)
+            client.token = by_username[name].token
+            try:
+                client.put(f"/api/v1/posts/{post_id}/reaction", {"kind": weighted_kind(post_rng)})
+                sent += 1
+            except ApiError as error:
+                if error.status not in (400, 403, 404, 409):
+                    raise
+    return sent
+
+
 def load_state() -> dict:
     if STATE_FILE.exists():
         try:
@@ -1143,6 +1228,11 @@ def main() -> int:
         action="store_true",
         help="Visit every post again and bring its reactions up to the target (idempotent).",
     )
+    parser.add_argument(
+        "--top-up-db",
+        action="store_true",
+        help="Top up reactions by reading who already reacted, so only the missing ones are sent.",
+    )
     parser.add_argument("--state-file", default=str(STATE_FILE), help="Where progress is recorded.")
     args = parser.parse_args()
 
@@ -1176,6 +1266,14 @@ def main() -> int:
         log(f"  {persona.username:<24} {persona.display_name:<22} +{created} posts")
 
     follows = reactions = comments = 0
+    if args.top_up_db:
+        log("Topping up reactions to their target")
+        added = top_up_reactions(
+            args.base_url, personas, args.password,
+            args.database_url or _env("DATABASE_URL"), args.seed,
+        )
+        log(f"  reactions +{added}")
+
     reels_created = 0
     if args.reels:
         log(f"Publishing {args.reels} reels")
