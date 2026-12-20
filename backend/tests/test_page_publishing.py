@@ -129,6 +129,8 @@ def test_the_page_team_publishes_a_story_and_a_follower_cannot(client, user, sec
     story = created.json()
     assert story["source"] == {"kind": "page", "name": page["name"], "slug": page["slug"]}
     assert story["is_mine"] is True
+    # The interface needs the server's own answer, not a guess from the presence of a page.
+    assert story["can_delete"] is True
 
     listed = client.get(f"/api/v1/pages/{page['id']}/stories", headers=auth_headers(second_user["access_token"]))
     assert listed.status_code == 200, listed.text
@@ -149,6 +151,8 @@ def test_a_page_story_reaches_a_followers_tray_as_the_page(client, user, second_
     assert items[0]["page"]["name"] == page["name"]
     assert [item["id"] for item in items[0]["stories"]] == [story["id"]]
     assert items[0]["stories"][0]["source"]["kind"] == "page"
+    # A follower may read the page's story and may not remove it, and the payload says so.
+    assert items[0]["stories"][0]["can_delete"] is False
 
 
 def test_a_page_story_does_not_join_the_publishers_personal_tray_group(client, user):

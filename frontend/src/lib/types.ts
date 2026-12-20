@@ -571,6 +571,7 @@ export interface Story {
   view_count: number;
   is_mine: boolean;
   source: PostSource | null;
+  can_delete: boolean;
 }
 
 export interface PageStoryCard {

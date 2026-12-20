@@ -497,7 +497,6 @@ export function PageDetailPage() {
         stories={stories.data?.items ?? []}
         index={openStory}
         accent={page.accent}
-        canManage={page.can_post}
         onClose={() => setOpenStory(null)}
         onIndex={setOpenStory}
         onRemoved={() => {
@@ -683,7 +682,6 @@ function PageStoryViewer({
   stories,
   index,
   accent,
-  canManage,
   onClose,
   onIndex,
   onRemoved,
@@ -691,7 +689,6 @@ function PageStoryViewer({
   stories: Story[];
   index: number | null;
   accent: string;
-  canManage: boolean;
   onClose: () => void;
   onIndex: (index: number) => void;
   onRemoved: () => void;
@@ -727,7 +724,7 @@ function PageStoryViewer({
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted">{t('stories.viewers', { count: current.view_count })}</span>
             <div className="flex items-center gap-1">
-              {canManage ? (
+              {current.can_delete ? (
                 <Button size="sm" variant="ghost" onClick={() => remove.mutate(current.id)} loading={remove.isPending}>
                   {t('stories.delete')}
                 </Button>

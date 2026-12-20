@@ -194,10 +194,12 @@ export function Stories() {
             ) : null}
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-muted">
-                {current.is_mine || open?.author.page ? t('stories.viewers', { count: current.view_count }) : null}
+                {current.can_delete ? t('stories.viewers', { count: current.view_count }) : null}
               </span>
               <div className="flex items-center gap-1">
-                {current.is_mine || open?.author.page ? (
+                {/* `can_delete` is the server's own answer, so a page's follower is never
+                    offered a button the server would refuse. */}
+                {current.can_delete ? (
                   <Button size="sm" variant="ghost" onClick={() => remove.mutate(current.id)}>
                     {t('stories.delete')}
                   </Button>

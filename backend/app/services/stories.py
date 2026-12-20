@@ -116,6 +116,9 @@ def story_out(
         view_count=view_count,
         is_mine=viewer is not None and story.author_id == viewer.id,
         source=source_of(db, story),
+        # The interface must not offer a button the server will refuse, so the permission
+        # travels with the story instead of being guessed from the presence of a page.
+        can_delete=viewer is not None and _may_manage(db, story, viewer),
     )
 
 

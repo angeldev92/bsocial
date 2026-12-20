@@ -30,6 +30,9 @@ class StoryOut(BaseModel):
     # The page a story was published for, when there is one. Attribution only: it never
     # changes who may read the story.
     source: PostSource | None = None
+    # Whether this viewer may remove it: the person who published it, the page's team, or
+    # a moderator. The server decides, and the interface follows.
+    can_delete: bool = False
 
 
 class PageStoryCard(BaseModel):
