@@ -126,7 +126,7 @@ export function Composer({
           </label>
           <textarea
             id="composer-body"
-            className="input min-h-[76px] w-full resize-y"
+            className="composer-input min-h-[84px] w-full"
             placeholder={t('feed.composerPlaceholder')}
             maxLength={MAX_LENGTH}
             value={body}
@@ -167,7 +167,7 @@ export function Composer({
             </div>
           ) : null}
           {error ? <p className="mt-2 text-xs text-[color:var(--danger)]">{error}</p> : null}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={fileInput}
@@ -216,7 +216,7 @@ export function Composer({
               </label>
               <select
                 id="composer-visibility"
-                className="input py-1.5 text-xs"
+                className="composer-chip"
                 value={visibility}
                 onChange={(event) => setVisibility(event.target.value as Visibility)}
               >
@@ -226,17 +226,14 @@ export function Composer({
                   </option>
                 ))}
               </select>
-              <span
-                className={
-                  remaining < 200
-                    ? 'whitespace-nowrap text-[11px] text-[color:var(--danger)]'
-                    : 'hidden whitespace-nowrap text-[11px] text-muted sm:inline'
-                }
-              >
-                {t('feed.charsLeft', { count: remaining })}
-              </span>
+              {/* Quiet by default: the count only appears when it is nearly a problem. */}
+              {remaining < 200 ? (
+                <span className="whitespace-nowrap text-caption text-[color:var(--danger)]">
+                  {t('feed.charsLeft', { count: remaining })}
+                </span>
+              ) : null}
             </div>
-            <Button type="submit" size="sm" loading={busy} disabled={!trimmed && !sticker}>
+            <Button type="submit" className="min-w-[92px]" loading={busy} disabled={!trimmed && !sticker}>
               {busy ? t('feed.posting') : t('feed.post')}
             </Button>
           </div>

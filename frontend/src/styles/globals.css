@@ -217,7 +217,15 @@
 
   .btn:disabled {
     cursor: not-allowed;
-    opacity: 0.6;
+    opacity: 0.55;
+  }
+
+  /* A disabled gradient button reads as a broken gradient; flatten it. */
+  .btn-primary:disabled {
+    background: var(--surface-2);
+    color: var(--muted);
+    opacity: 1;
+    box-shadow: none;
   }
 
   .btn-primary {
@@ -316,6 +324,30 @@
      must not inherit RTL punctuation. */
   .user-text {
     unicode-bidi: plaintext;
+  }
+
+  /* The composer reads as writing space, not as a form: the frame only appears on focus. */
+  .composer-input {
+    @apply w-full border-0 bg-transparent text-text placeholder:text-muted focus:outline-none;
+    font-size: var(--text-body-lg);
+    line-height: var(--leading-body);
+    padding: var(--space-1) 0;
+    resize: none;
+  }
+
+  .composer-chip {
+    @apply inline-flex items-center gap-1.5 border bg-surface-2 text-muted;
+    border-radius: 999px;
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-meta);
+    min-height: 30px;
+    transition: color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+
+  .composer-chip:hover {
+    @apply text-text;
+    border-color: color-mix(in oklab, var(--border), var(--primary) 35%);
   }
 
   .divider {
