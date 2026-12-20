@@ -134,7 +134,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      <main className="px-4 pb-24 pt-6 lg:ms-64 lg:px-8 lg:pb-12">
+      {/* First thing a keyboard reaches, so nobody has to tab through the whole sidebar. */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-text focus:shadow-lg"
+      >
+        {t('common.skipToContent')}
+      </a>
+
+      <main id="main" tabIndex={-1} className="px-4 pb-24 pt-6 lg:ms-64 lg:px-8 lg:pb-12">
         <div className="mx-auto w-full max-w-5xl animate-fade-up">
           <LegalGate />
           {children}

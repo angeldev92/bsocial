@@ -130,6 +130,7 @@ export function ProfileSettingsPage() {
             <input
               ref={avatarInput}
               type="file"
+              aria-hidden="true"
               accept="image/jpeg,image/png,image/gif,image/webp"
               className="hidden"
               onChange={(event) => upload('avatar', event.target.files?.[0])}
@@ -171,6 +172,7 @@ export function ProfileSettingsPage() {
             <input
               ref={coverInput}
               type="file"
+              aria-hidden="true"
               accept="image/jpeg,image/png,image/gif,image/webp"
               className="hidden"
               onChange={(event) => upload('cover', event.target.files?.[0])}

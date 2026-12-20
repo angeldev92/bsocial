@@ -604,6 +604,7 @@ function ManageGroupModal({
             </span>
             <input
               type="file"
+              aria-hidden="true"
               accept="image/*"
               className="sr-only"
               onChange={(event) => {
@@ -629,6 +630,7 @@ function ManageGroupModal({
             </span>
             <input
               type="file"
+              aria-hidden="true"
               accept="image/*"
               className="sr-only"
               onChange={(event) => {

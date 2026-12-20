@@ -333,6 +333,7 @@ export function PageDetailPage() {
               {t('pages.changeCover')}
               <input
                 type="file"
+                aria-hidden="true"
                 accept="image/*"
                 className="sr-only"
                 onChange={(event) => {
@@ -363,6 +364,7 @@ export function PageDetailPage() {
                   {t('pages.changePhoto')}
                   <input
                     type="file"
+                    aria-hidden="true"
                     accept="image/*"
                     className="sr-only"
                     onChange={(event) => {

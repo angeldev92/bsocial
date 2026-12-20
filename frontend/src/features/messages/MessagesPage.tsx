@@ -527,6 +527,7 @@ export function MessagesPage() {
                 <input
                   ref={attachInput}
                   type="file"
+                  aria-hidden="true"
                   className="hidden"
                   accept="image/*,video/*"
                   onChange={(event) => {

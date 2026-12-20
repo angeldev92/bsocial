@@ -241,6 +241,7 @@ export function Stories() {
           <input
             ref={fileInput}
             type="file"
+            aria-hidden="true"
             className="hidden"
             accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm"
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}

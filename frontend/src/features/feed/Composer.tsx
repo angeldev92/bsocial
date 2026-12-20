@@ -172,6 +172,7 @@ export function Composer({
               <input
                 ref={fileInput}
                 type="file"
+                aria-hidden="true"
                 className="hidden"
                 accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm"
                 multiple
