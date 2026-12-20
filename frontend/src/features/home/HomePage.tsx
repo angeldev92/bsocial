@@ -65,16 +65,22 @@ export function HomePage() {
       <header className="card overflow-hidden">
         <div className="h-28 w-full opacity-90" style={{ background: 'var(--gradient)' }} />
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex items-end gap-4">
-            <div className="-mt-12">
+          {/* On a phone the greeting sits under the avatar rather than beside it: a
+              96px avatar beside the words leaves too little room for a long name, and the
+              card ends up either clipped or broken mid-word. */}
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+            {/* The cover is translucent, which lifts it into its own paint layer: an
+                in-flow avatar would be drawn behind it and bleed through the gradient.
+                Positioning the avatar puts it back on top of the cover it sits on. */}
+            <div className="relative -mt-12 shrink-0">
               <Avatar src={user.avatar_url} name={user.display_name} size="xl" ring />
             </div>
-            <div>
-              <h1 className="text-xl font-bold">{t('home.greeting', { name: user.display_name })}</h1>
-              <p className="text-sm text-muted"><bdi className="handle">@{user.username}</bdi></p>
+            <div className="min-w-0">
+              <h1 className="break-words text-xl font-bold">{t('home.greeting', { name: user.display_name })}</h1>
+              <p className="truncate text-sm text-muted"><bdi className="handle">@{user.username}</bdi></p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             <Link to="/settings">
               <Button size="sm" variant="secondary">
                 {t('home.editProfile')}
