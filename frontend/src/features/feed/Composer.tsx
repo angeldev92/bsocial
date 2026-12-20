@@ -105,8 +105,8 @@ export function Composer({
     setError(null);
     try {
       const mediaIds = sticker ? [] : media.map((item) => item.id);
-      // A page is public, so a page post carries no audience choice of its own: the
-      // server sets the page's audience and this composer does not offer one.
+      // A page post carries no audience choice of its own: the page's audience setting
+      // decides, so this composer does not offer one.
       const post = pageId
         ? ((
             await api.pages.createPost(pageId, {

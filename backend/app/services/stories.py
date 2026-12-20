@@ -5,8 +5,9 @@ job for correctness; a scheduled cleanup only reclaims rows and files later.
 
 A story is written by a person and, when it belongs to a page, lives in that page's
 container. A personal story has no container: its audience stays the author's profile,
-exactly as before. A page is public, so a page's story is readable by anyone who can
-see the page, and only the page's team may write, list the viewers of, or remove one.
+exactly as before. A page's story is readable by whoever may see the page, which for a
+followers page means its team and its followers, and only the page's team may write,
+list the viewers of, or remove one.
 """
 
 from __future__ import annotations

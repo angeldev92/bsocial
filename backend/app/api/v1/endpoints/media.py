@@ -11,13 +11,14 @@ from fastapi.responses import FileResponse
 from app.api.deps import CurrentUser, DbSession, OptionalUser
 from app.core.config import settings
 from app.core.errors import NotFoundError
-from app.models import MediaFile, PostMedia, User
+from app.models import MediaFile, Post, PostMedia, Reel, Story, User
 from app.models.enums import MediaKind, ProfileVisibility
 from app.schemas.common import Message
 from app.schemas.user import MediaOut
 from app.services import media as media_service
 from app.services import permissions
 from app.services import profiles as profile_service
+from app.services import stories as story_service
 
 router = APIRouter(prefix="/media", tags=["media"])
 
@@ -87,46 +88,48 @@ def get_media(
     if media is None or media.deleted_at is not None:
         raise NotFoundError("Media not found")
 
-    # Deny by default. A file is exactly as visible as the thing it belongs to: the post,
-    # the reel, or the story. Only an unattached upload falls back to its owner's profile.
+    # Deny by default. A file is exactly as visible as the narrowest thing it is attached
+    # to, and every attachment counts: one wide context must not carry a file past a narrow
+    # one, and deletion or expiry must never widen access, so a story that is gone still
+    # answers for its upload. Reading them all is what makes the answer independent of the
+    # order the rows come back in.
     owner = db.get(User, media.owner_id)
-    link = (
-        db.query(PostMedia).filter(PostMedia.media_id == media.id).first()
-        if media.kind == MediaKind.ATTACHMENT
-        else None
-    )
-    if link is not None:
-        # No wider fallback, or a private post's photo would leak through its owner.
-        from app.models import Post
 
-        post = db.get(Post, link.post_id)
-        allowed = post is not None and permissions.can_view_content(db, post.content, viewer)
-        # Cacheable by a shared cache only when an anonymous visitor could read it too.
-        restricted = post is None or not permissions.can_view_content(db, post.content, None)
-    else:
-        from app.models import Reel, Story
-
-        reel = db.scalar(db.query(Reel).filter(Reel.media_id == media.id))
-        story = None
-        if reel is None:
-            # A story's picture or video follows the story: the same entitlement that
-            # decides whether the story itself may be read, page setting included.
-            story = db.scalar(
-                db.query(Story).filter(Story.media_id == media.id, Story.deleted_at.is_(None))
+    contexts: list[tuple[bool, bool]] = []  # (may this viewer read it, must caches keep out)
+    if media.kind == MediaKind.ATTACHMENT:
+        for link in db.query(PostMedia).filter(PostMedia.media_id == media.id).all():
+            post = db.get(Post, link.post_id)
+            if post is None:
+                contexts.append((False, True))
+                continue
+            contexts.append(
+                (
+                    permissions.can_view_content(db, post.content, viewer),
+                    # Cacheable by a shared cache only when an anonymous visitor could read it.
+                    not permissions.can_view_content(db, post.content, None),
+                )
             )
-        if reel is not None:
-            allowed = permissions.can_view_content(db, reel.content, viewer)
-            restricted = not permissions.can_view_content(db, reel.content, None)
-        elif story is not None:
-            from app.services import stories as story_service
+    for reel in db.query(Reel).filter(Reel.media_id == media.id).all():
+        contexts.append(
+            (
+                permissions.can_view_content(db, reel.content, viewer),
+                not permissions.can_view_content(db, reel.content, None),
+            )
+        )
+    # Every story, deleted or expired included: the answer it gives is the narrowest one, and
+    # a story that is gone keeps giving it rather than handing the file back to its owner.
+    # No story picture is ever handed to a shared cache: a story expires and can be deleted
+    # while a cached copy would live on, and a page's audience can change under it.
+    for story in db.query(Story).filter(Story.media_id == media.id).all():
+        contexts.append((story_service.can_view_story(db, story, viewer), True))
 
-            allowed = story_service.can_view_story(db, story, viewer)
-            # A story expires and is scoped to an audience, so it is never cached publicly,
-            # not even a personal one on a public profile.
-            restricted = True
-        else:
-            allowed = owner is not None and profile_service.can_view_profile(db, owner, viewer)
-            restricted = owner is None or owner.profile.visibility != ProfileVisibility.PUBLIC
+    if contexts:
+        allowed = all(may_read for may_read, _ in contexts)
+        restricted = any(must_stay_private for _, must_stay_private in contexts)
+    else:
+        # An unattached upload follows its owner's profile, which is all it ever had.
+        allowed = owner is not None and profile_service.can_view_profile(db, owner, viewer)
+        restricted = owner is None or owner.profile.visibility != ProfileVisibility.PUBLIC
     if not allowed:
         raise NotFoundError("Media not found")
 

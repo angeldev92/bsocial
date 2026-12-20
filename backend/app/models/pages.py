@@ -1,4 +1,4 @@
-"""Pages: a public identity for a person, a business or a creator.
+"""Pages: a shared identity for a person, a business or a creator.
 
 A page is a `ContentContainer` of kind PAGE, exactly like a group, so membership, roles
 and the capability checks are the same tables and the same code. The page row adds what a
