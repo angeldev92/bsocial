@@ -23,17 +23,43 @@ function scrollingAncestor(element: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
-/** The kinds people actually picked, as small chips. Decorative: the total is read out. */
-export function ReactionGlyphs({ counts, limit = 3 }: { counts: ReactionCounts; limit?: number }) {
+/**
+ * The kinds people actually picked, as small chips.
+ *
+ * `labelled` is for the row that stands on its own (the post's tally line): it becomes a
+ * group named "Reactions" whose chips each say the kind and its count, so a screen
+ * reader gets "Love 3, Haha 1" instead of a run of emoji. Inside the trigger the chips
+ * stay decorative, because the button's own label carries the tally.
+ */
+export function ReactionGlyphs({
+  counts,
+  limit = 3,
+  labelled = false,
+}: {
+  counts: ReactionCounts;
+  limit?: number;
+  labelled?: boolean;
+}) {
+  const { t } = useI18n();
   const used = REACTION_KINDS.filter((kind) => (counts[kind] ?? 0) > 0);
   if (used.length === 0) return null;
-  return (
+  const chips = (
     <span className="flex -space-x-1 rtl:space-x-reverse" aria-hidden>
       {used.slice(0, limit).map((kind) => (
         <span key={kind} className="rounded-full bg-surface-2 px-1 text-[11px] leading-5">
           {REACTION_GLYPHS[kind]}
         </span>
       ))}
+    </span>
+  );
+  if (!labelled) return chips;
+  return (
+    <span role="group" aria-label={t('feed.reaction.summary')} className="inline-flex items-center">
+      {chips}
+      {/* Every kind is named, not only the three chips that fit, so the count adds up. */}
+      <span className="sr-only">
+        {used.map((kind) => `${t(`feed.reaction.${kind}`)} ${counts[kind] ?? 0}`).join(', ')}
+      </span>
     </span>
   );
 }
@@ -70,6 +96,12 @@ export function ReactionControl({
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const firstOptionRef = useRef<HTMLButtonElement | null>(null);
   const total = reactionTotal(counts);
+  // The trigger's visible content is emoji and a bare number, and an aria-label replaces
+  // it, so the label has to carry the count itself or the tally is lost to a screen reader.
+  const tally = total === 1 ? t('feed.reactionsOne') : t('feed.reactionsCount', { count: total });
+  const triggerLabel = `${reaction ? t(`feed.reaction.${reaction}`) : t('feed.react')}${
+    total > 0 ? `, ${tally}` : ''
+  }`;
 
   const closePicker = () => {
     setPickerOpen(false);
@@ -134,7 +166,7 @@ export function ReactionControl({
         )}
         onClick={() => (pickerOpen ? closePicker() : openPicker())}
         aria-expanded={pickerOpen}
-        aria-label={reaction ? t(`feed.reaction.${reaction}`) : t('feed.react')}
+        aria-label={triggerLabel}
       >
         {compact ? (
           total > 0 ? (

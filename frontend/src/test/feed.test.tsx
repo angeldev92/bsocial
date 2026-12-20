@@ -95,20 +95,20 @@ describe('post card', () => {
     reactMock.mockResolvedValue({ reaction_count: 1, my_reaction: 'love', reaction_counts: { love: 1 } });
     const user = userEvent.setup();
     wrap(<PostCard post={post} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
-    await user.click(screen.getByRole('button', { name: /^react$/i }));
+    await user.click(screen.getByRole('button', { name: /^react/i }));
     const picker = screen.getByRole('group', { name: /choose a reaction/i });
     await user.click(within(picker).getByRole('button', { name: /love/i }));
     await waitFor(() => expect(reactMock).toHaveBeenCalledWith('p1', 'love'));
-    await waitFor(() => expect(screen.getByRole('button', { name: /^love$/i })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^love/i })).toBeInTheDocument());
   });
 
   it('moves focus into the picker and closes it on Escape', async () => {
     const user = userEvent.setup();
     wrap(<PostCard post={post} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
-    const trigger = screen.getByRole('button', { name: /^react$/i });
+    const trigger = screen.getByRole('button', { name: /^react/i });
     await user.click(trigger);
     const picker = screen.getByRole('group', { name: /choose a reaction/i });
-    expect(within(picker).getByRole('button', { name: /^like$/i })).toHaveFocus();
+    expect(within(picker).getByRole('button', { name: /^like/i })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
@@ -117,7 +117,7 @@ describe('post card', () => {
   it('closes the picker on a click outside it', async () => {
     const user = userEvent.setup();
     wrap(<PostCard post={post} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
-    await user.click(screen.getByRole('button', { name: /^react$/i }));
+    await user.click(screen.getByRole('button', { name: /^react/i }));
     expect(screen.getByRole('group', { name: /choose a reaction/i })).toBeInTheDocument();
     await user.click(screen.getByText('First post from the test suite'));
     expect(screen.queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
@@ -126,7 +126,7 @@ describe('post card', () => {
   it('gives every picker option a 44px touch target', async () => {
     const user = userEvent.setup();
     wrap(<PostCard post={post} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
-    await user.click(screen.getByRole('button', { name: /^react$/i }));
+    await user.click(screen.getByRole('button', { name: /^react/i }));
     const options = within(screen.getByRole('group', { name: /choose a reaction/i })).getAllByRole('button');
     expect(options).toHaveLength(6);
     for (const option of options) {
@@ -141,10 +141,19 @@ describe('post card', () => {
     const user = userEvent.setup();
     wrap(<PostCard post={reacted} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
     expect(screen.getAllByText('1').length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: /^like$/i }));
+    await user.click(screen.getByRole('button', { name: /^like/i }));
     const picker = screen.getByRole('group', { name: /choose a reaction/i });
-    await user.click(within(picker).getByRole('button', { name: /^like$/i }));
+    await user.click(within(picker).getByRole('button', { name: /^like/i }));
     await waitFor(() => expect(unreactMock).toHaveBeenCalledWith('p1'));
+  });
+
+  it('announces the per-kind tally as a labelled group', () => {
+    const reacted: Post = { ...post, my_reaction: 'love', reaction_count: 3, reaction_counts: { love: 2, haha: 1 } };
+    wrap(<PostCard post={reacted} avatarUrl={null} displayName="Test Person" onRemoved={() => undefined} />);
+    const tally = screen.getByRole('group', { name: /^reactions$/i });
+    expect(tally).toHaveTextContent('Love 2, Haha 1');
+    // The trigger's visible content is emoji and a number, so its label carries the count.
+    expect(screen.getByRole('button', { name: 'Love, 3 reactions' })).toBeInTheDocument();
   });
 
   it('keeps the composer submit disabled until there is text', async () => {
@@ -208,7 +217,7 @@ describe('comment reactions', () => {
     expect(within(row).getByText('❤️')).toBeInTheDocument();
     expect(within(row).getByText('😂')).toBeInTheDocument();
     expect(within(row).getByText('2')).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: /^love$/i })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: /^love/i })).toBeInTheDocument();
   });
 
   it('reacts to a comment and shows the new tally', async () => {
@@ -220,9 +229,9 @@ describe('comment reactions', () => {
     const user = userEvent.setup();
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
-    await user.click(within(row).getByRole('button', { name: /^love$/i }));
+    await user.click(within(row).getByRole('button', { name: /^love/i }));
     const picker = within(row).getByRole('group', { name: /choose a reaction/i });
-    await user.click(within(picker).getByRole('button', { name: /^haha$/i }));
+    await user.click(within(picker).getByRole('button', { name: /^haha/i }));
     await waitFor(() => expect(reactToCommentMock).toHaveBeenCalledWith('c1', 'haha'));
     // The list is invalidated the way a reel reaction invalidates its own query, so the
     // server's tallies replace the cached thread rather than living only in local state.
@@ -230,7 +239,7 @@ describe('comment reactions', () => {
     await waitFor(() =>
       expect(within(row).queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument(),
     );
-    expect(within(row).getByRole('button', { name: /^haha$/i })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: /^haha/i })).toBeInTheDocument();
     expect(within(row).getByText('3')).toBeInTheDocument();
   });
 
@@ -239,21 +248,21 @@ describe('comment reactions', () => {
     const user = userEvent.setup();
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
-    await user.click(within(row).getByRole('button', { name: /^love$/i }));
+    await user.click(within(row).getByRole('button', { name: /^love/i }));
     const picker = within(row).getByRole('group', { name: /choose a reaction/i });
-    await user.click(within(picker).getByRole('button', { name: /^love$/i }));
+    await user.click(within(picker).getByRole('button', { name: /^love/i }));
     await waitFor(() => expect(unreactToCommentMock).toHaveBeenCalledWith('c1'));
-    await waitFor(() => expect(within(row).getByRole('button', { name: /^react$/i })).toBeInTheDocument());
+    await waitFor(() => expect(within(row).getByRole('button', { name: /^react/i })).toBeInTheDocument());
   });
 
   it('moves focus into the comment picker and closes it on Escape', async () => {
     const user = userEvent.setup();
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
-    const trigger = within(row).getByRole('button', { name: /^love$/i });
+    const trigger = within(row).getByRole('button', { name: /^love/i });
     await user.click(trigger);
     const picker = within(row).getByRole('group', { name: /choose a reaction/i });
-    expect(within(picker).getByRole('button', { name: /^like$/i })).toHaveFocus();
+    expect(within(picker).getByRole('button', { name: /^like/i })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(within(row).queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
@@ -263,16 +272,22 @@ describe('comment reactions', () => {
     const user = userEvent.setup();
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
-    await user.click(within(row).getByRole('button', { name: /^love$/i }));
+    await user.click(within(row).getByRole('button', { name: /^love/i }));
     expect(within(row).getByRole('group', { name: /choose a reaction/i })).toBeInTheDocument();
     await user.click(screen.getByText('The first comment'));
     expect(within(row).queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
   });
 
+  it('names the tally on the comment trigger for screen readers', async () => {
+    wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
+    const row = await commentRow('The first comment');
+    expect(within(row).getByRole('button', { name: 'Love, 2 reactions' })).toBeInTheDocument();
+  });
+
   it('gives the comment trigger a 44px touch target', async () => {
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
-    const trigger = within(row).getByRole('button', { name: /^love$/i });
+    const trigger = within(row).getByRole('button', { name: /^love/i });
     expect(trigger.className).toContain('h-11');
     expect(trigger.className).toContain('min-w-11');
   });
@@ -281,7 +296,7 @@ describe('comment reactions', () => {
     const user = userEvent.setup();
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
-    await user.click(within(row).getByRole('button', { name: /^love$/i }));
+    await user.click(within(row).getByRole('button', { name: /^love/i }));
     const options = within(within(row).getByRole('group', { name: /choose a reaction/i })).getAllByRole('button');
     expect(options).toHaveLength(6);
     for (const option of options) {
@@ -294,6 +309,6 @@ describe('comment reactions', () => {
     commentsMock.mockResolvedValue({ items: [comment, reply], next_cursor: null });
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('A reply to the first comment');
-    expect(within(row).getByRole('button', { name: /^react$/i })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: /^react/i })).toBeInTheDocument();
   });
 });

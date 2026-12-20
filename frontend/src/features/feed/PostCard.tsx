@@ -195,7 +195,7 @@ export function PostCard({
         <div className="mt-3 flex items-center gap-2 text-meta text-muted">
           {reactionCount > 0 ? (
             <span className="inline-flex items-center gap-1">
-              <ReactionGlyphs counts={reactionCounts} />
+              <ReactionGlyphs counts={reactionCounts} labelled />
               {reactionCount}
               <span className="sr-only">{t('feed.reactionsLabel')}</span>
             </span>
