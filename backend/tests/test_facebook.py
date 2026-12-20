@@ -161,3 +161,38 @@ def test_unlinking_needs_another_way_in(client, facebook, monkeypatch, db):
 
     assert response.status_code == 409
     assert "password" in response.json()["error"]["message"].lower()
+
+
+def test_the_callback_follows_the_site_address_not_a_hard_coded_host(monkeypatch):
+    """The same image has to work on localhost and on the real host."""
+    monkeypatch.setattr(settings, "facebook_app_id", "app-id")
+    monkeypatch.setattr(settings, "facebook_app_secret", "app-secret")
+    monkeypatch.setattr(settings, "facebook_redirect_uri", "")
+    monkeypatch.setattr(settings, "app_base_url", "https://bsocial.ddns.net")
+    assert settings.facebook_callback_url == "https://bsocial.ddns.net/auth/facebook/callback"
+    assert facebook_service.configured() is True
+
+
+def test_an_explicit_redirect_still_wins(monkeypatch):
+    monkeypatch.setattr(settings, "facebook_redirect_uri", "https://fixed.example/auth/facebook/callback")
+    monkeypatch.setattr(settings, "app_base_url", "https://bsocial.ddns.net")
+    assert settings.facebook_callback_url == "https://fixed.example/auth/facebook/callback"
+
+
+def test_the_authorize_url_carries_the_derived_callback(client, monkeypatch):
+    monkeypatch.setattr(settings, "facebook_app_id", "app-id")
+    monkeypatch.setattr(settings, "facebook_app_secret", "app-secret")
+    monkeypatch.setattr(settings, "facebook_redirect_uri", "")
+    monkeypatch.setattr(settings, "app_base_url", "https://bsocial.ddns.net")
+    body = client.get("/api/v1/auth/facebook/start").json()
+    assert "redirect_uri=https%3A%2F%2Fbsocial.ddns.net%2Fauth%2Ffacebook%2Fcallback" in body["authorize_url"]
+    assert "app-id" in body["authorize_url"]
+    assert "app-secret" not in body["authorize_url"]
+
+
+def test_a_missing_secret_keeps_the_button_off(monkeypatch):
+    monkeypatch.setattr(settings, "facebook_app_id", "app-id")
+    monkeypatch.setattr(settings, "facebook_app_secret", "")
+    monkeypatch.setattr(settings, "facebook_redirect_uri", "")
+    monkeypatch.setattr(settings, "app_base_url", "https://bsocial.ddns.net")
+    assert facebook_service.configured() is False

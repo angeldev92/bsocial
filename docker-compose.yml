@@ -24,6 +24,8 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in your .env file}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bsocial}:${POSTGRES_PASSWORD:-bsocial}@db:5432/${POSTGRES_DB:-bsocial}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      # The address people use to reach the site. The Facebook callback is built from it.
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       # Host headers the API accepts. In production the default list rejects a
       # server reached by its LAN IP, so a remote local server must set this.
@@ -31,8 +33,9 @@ services:
       MEDIA_ROOT: /app/var/media
       EMAIL_BACKEND: ${EMAIL_BACKEND:-console}
       REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
-      # Facebook sign-in. Empty means the button is not offered; set all three and it
-      # works. The redirect URI must match the Meta app exactly, scheme and path included.
+      # Facebook sign-in. Empty means the button is not offered. The redirect URI is
+      # built from APP_BASE_URL unless FACEBOOK_REDIRECT_URI overrides it, and it must
+      # match the Meta app exactly, scheme and path included.
       FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
       FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
       FACEBOOK_REDIRECT_URI: ${FACEBOOK_REDIRECT_URI:-}

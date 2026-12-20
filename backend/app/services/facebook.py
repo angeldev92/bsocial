@@ -35,7 +35,7 @@ STATE_TTL_MINUTES = 10
 
 
 def configured() -> bool:
-    return bool(settings.facebook_app_id and settings.facebook_app_secret and settings.facebook_redirect_uri)
+    return bool(settings.facebook_app_id and settings.facebook_app_secret and settings.facebook_callback_url)
 
 
 def _require_configured() -> None:
@@ -81,14 +81,16 @@ def start(db: Session, *, redirect_to: str | None = None) -> dict:
     db.flush()
     params = {
         "client_id": settings.facebook_app_id,
-        "redirect_uri": settings.facebook_redirect_uri,
+        "redirect_uri": settings.facebook_callback_url,
         "state": state,
         "response_type": "code",
         "scope": "email,public_profile",
         "code_challenge": challenge,
         "code_challenge_method": "S256",
     }
-    query = "&".join(f"{key}={httpx.QueryParams({key: value})[key]}" for key, value in params.items())
+    # Build the query with a real encoder: a redirect URI can carry `&` or `?`, and a
+    # hand-joined string would split the request into the wrong parameters.
+    query = str(httpx.QueryParams(params))
     return {"authorize_url": f"https://www.facebook.com/{settings.facebook_graph_version}/dialog/oauth?{query}",
             "state": state}
 
@@ -143,7 +145,7 @@ def finish(db: Session, *, code: str, state: str, ip: str | None, user_agent: st
         {
             "client_id": settings.facebook_app_id,
             "client_secret": settings.facebook_app_secret,
-            "redirect_uri": settings.facebook_redirect_uri,
+            "redirect_uri": settings.facebook_callback_url,
             "code": code,
             "code_verifier": row.code_verifier,
         },

@@ -87,8 +87,13 @@ class Settings(BaseSettings):
     # button that cannot work.
     facebook_app_id: str = ""
     facebook_app_secret: str = ""
+    # Optional override. When empty the callback is derived from APP_BASE_URL, so a
+    # deployment never carries a hard-coded host in the image or the repo.
     facebook_redirect_uri: str = ""
     facebook_graph_version: str = "v21.0"
+    # The public address of the site, e.g. https://bsocial.example.net. Used for the
+    # Facebook callback and any other link that has to point back at the browser.
+    app_base_url: str = ""
 
     # --- misc -----------------------------------------------------------
     log_level: str = "INFO"
@@ -126,6 +131,19 @@ class Settings(BaseSettings):
         if len(set(cleaned)) < 16:
             raise ValueError("SECRET_KEY has too little variety to be a real random secret")
         return cleaned
+
+    @property
+    def facebook_callback_url(self) -> str:
+        """The redirect URI registered with Meta.
+
+        An explicit FACEBOOK_REDIRECT_URI wins; otherwise it is the site base plus the
+        callback path the frontend serves. Deriving it means the same image works on
+        localhost and on the real host with nothing but APP_BASE_URL set.
+        """
+        if self.facebook_redirect_uri:
+            return self.facebook_redirect_uri
+        base = (self.app_base_url or self.public_base_url).rstrip("/")
+        return f"{base}/auth/facebook/callback"
 
     @field_validator("cors_origins", "trusted_hosts", mode="before")
     @classmethod
