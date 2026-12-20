@@ -23,6 +23,14 @@ export default defineConfig(({ mode }) => {
         '/api': { target: proxyTarget, changeOrigin: true, ws: true },
       },
     },
+    preview: {
+      port: 4173,
+      // The built bundle is measured through this, so the proxy exists here too: numbers
+      // taken from the dev server say nothing about what a visitor actually downloads.
+      proxy: {
+        '/api': { target: proxyTarget, changeOrigin: true, ws: true },
+      },
+    },
     test: {
       environment: 'jsdom',
       globals: true,
