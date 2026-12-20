@@ -6,7 +6,6 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useI18n } from '@/i18n';
 import { Avatar } from '@/components/ui/Avatar';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PostCard } from '@/features/feed/PostCard';
@@ -18,7 +17,7 @@ import { UserRow } from '@/features/people/UserRow';
 
 export function ProfilePage() {
   const { username = '' } = useParams();
-  const { t, formatDate, formatNumber } = useI18n();
+  const { t, tp, formatDate, formatNumber } = useI18n();
   const { user: me, status } = useAuth();
   const { push } = useToast();
   const queryClient = useQueryClient();
@@ -103,115 +102,170 @@ export function ProfilePage() {
     data.follow_status === 'pending' ? t('profile.requested') : data.is_following ? t('profile.unfollow') : t('profile.follow');
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full max-w-[680px] space-y-4">
       <section className="card overflow-hidden">
-        <div
-          className="h-40 w-full sm:h-56"
-          style={
-            cover
-              ? { backgroundImage: `url(${cover.url})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-              : { background: 'var(--gradient)', opacity: 0.9 }
-          }
-        />
-        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex items-end gap-4">
-            <div className="relative z-10 -mt-14">
-              <Avatar src={data.avatar_url} name={data.display_name} size="xl" ring />
-            </div>
-            <div>
-              <h1 className="flex items-center gap-2 text-xl font-bold">
-                {data.display_name}
-                {data.profile?.verification_status === 'approved' ? (
-                  <BadgeCheck className="h-4 w-4 text-[color:var(--primary)]" aria-label="verified" />
-                ) : null}
-                {data.is_private ? <Lock className="h-3.5 w-3.5 text-muted" /> : null}
-              </h1>
-              <p className="text-sm text-muted"><bdi className="handle">@{data.username}</bdi></p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {isSelf ? (
-              <Link to="/settings">
-                <Button size="sm" variant="secondary">
-                  {t('profile.edit')}
-                </Button>
-              </Link>
-            ) : status === 'authenticated' ? (
-              <>
-                <Button
-                  size="sm"
-                  variant={data.is_following || data.follow_status === 'pending' ? 'secondary' : 'primary'}
-                  loading={follow.isPending || unfollow.isPending}
-                  onClick={() =>
-                    data.is_following || data.follow_status === 'pending' ? unfollow.mutate() : follow.mutate()
-                  }
-                >
-                  {data.follow_status === 'pending' ? (
-                    <UserMinus className="h-3.5 w-3.5" />
-                  ) : (
-                    <UserPlus className="h-3.5 w-3.5" />
-                  )}
-                  {followLabel}
-                </Button>
-                {data.friend_status !== 'request_sent' ? (
-                  <Button
-                    size="sm"
-                    variant={data.friend_status === 'friends' ? 'secondary' : 'primary'}
-                    loading={friend.isPending}
-                    onClick={() => {
-                      if (data.friend_status === 'friends' && !window.confirm(t('friends.removeConfirm'))) return;
-                      friend.mutate();
-                    }}
-                  >
-                    <Users className="h-3.5 w-3.5" />
-                    {data.friend_status === 'friends'
-                      ? t('friends.friends')
-                      : data.friend_status === 'request_received'
-                        ? t('friends.acceptFriend')
-                        : t('friends.addFriend')}
-                  </Button>
-                ) : (
-                  <Button size="sm" variant="secondary" disabled>
-                    {t('friends.requestSent')}
-                  </Button>
-                )}
-                <Button size="sm" variant="ghost" loading={block.isPending} onClick={() => block.mutate()}>
-                  <ShieldOff className="h-3.5 w-3.5" />
-                  {data.is_blocked ? t('profile.unblock') : t('profile.block')}
-                </Button>
-              </>
-            ) : (
-              <Link to="/login">
-                <Button size="sm">{t('profile.follow')}</Button>
-              </Link>
-            )}
+        <div className="relative">
+          <div
+            className="h-32 w-full sm:h-44"
+            style={
+              cover
+                ? { backgroundImage: `url(${cover.url})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+                : { background: 'var(--gradient)' }
+            }
+          />
+          {!cover ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(120% 130% at 18% 0%, rgba(255,255,255,0.30), transparent 62%)',
+              }}
+            />
+          ) : null}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[color:var(--surface)] to-transparent" />
+          <div className="absolute -bottom-9 start-4 sm:start-5">
+            <Avatar src={data.avatar_url} name={data.display_name} size="xl" ring />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 border-t px-5 py-3 text-xs text-muted">
-          {data.restricted ? (
-            <>
-              <span>
-                <strong className="text-text">{formatNumber(data.followers_count)}</strong> {t('profile.followers')}
+        <div className="px-4 pb-4 pt-11 sm:px-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="flex items-center gap-1.5 text-xl font-bold leading-tight">
+                <span className="truncate">{data.display_name}</span>
+                {data.profile?.verification_status === 'approved' ? (
+                  <BadgeCheck className="h-4 w-4 shrink-0 text-[color:var(--primary)]" aria-label="verified" />
+                ) : null}
+                {data.is_private ? <Lock className="h-3.5 w-3.5 shrink-0 text-muted" aria-label="private" /> : null}
+              </h1>
+              <p className="mt-0.5 text-[13px] text-muted">
+                <bdi className="handle">@{data.username}</bdi>
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {isSelf ? (
+                <Link to="/settings">
+                  <Button size="sm" variant="secondary">
+                    {t('profile.edit')}
+                  </Button>
+                </Link>
+              ) : status === 'authenticated' ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant={data.is_following || data.follow_status === 'pending' ? 'secondary' : 'primary'}
+                    loading={follow.isPending || unfollow.isPending}
+                    onClick={() =>
+                      data.is_following || data.follow_status === 'pending' ? unfollow.mutate() : follow.mutate()
+                    }
+                  >
+                    {data.follow_status === 'pending' ? (
+                      <UserMinus className="h-3.5 w-3.5" />
+                    ) : (
+                      <UserPlus className="h-3.5 w-3.5" />
+                    )}
+                    {followLabel}
+                  </Button>
+                  {data.friend_status !== 'request_sent' ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={friend.isPending}
+                      onClick={() => {
+                        if (data.friend_status === 'friends' && !window.confirm(t('friends.removeConfirm'))) return;
+                        friend.mutate();
+                      }}
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      {data.friend_status === 'friends'
+                        ? t('friends.friends')
+                        : data.friend_status === 'request_received'
+                          ? t('friends.acceptFriend')
+                          : t('friends.addFriend')}
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" disabled>
+                      {t('friends.requestSent')}
+                    </Button>
+                  )}
+                  {/* Blocking is a heavy action; it sits as an icon so it does not
+                      compete with the relationship actions, but keeps its name. */}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="px-2"
+                    loading={block.isPending}
+                    aria-label={data.is_blocked ? t('profile.unblock') : t('profile.block')}
+                    title={data.is_blocked ? t('profile.unblock') : t('profile.block')}
+                    onClick={() => block.mutate()}
+                  >
+                    <ShieldOff className="h-4 w-4" />
+                  </Button>
+                </>
+              ) : (
+                <Link to="/login">
+                  <Button size="sm">{t('profile.follow')}</Button>
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {data.bio ? (
+            <p className="user-text mt-3 whitespace-pre-line text-sm leading-relaxed">{data.bio}</p>
+          ) : null}
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
+            {data.location ? (
+              <span className="flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5" />
+                <span dir="auto">{data.location}</span>
               </span>
+            ) : null}
+            {data.website ? (
+              <a className="link flex items-center gap-1" href={data.website} target="_blank" rel="noreferrer noopener">
+                <Link2 className="h-3.5 w-3.5" />
+                <bdi>{data.website.replace(/^https?:\/\//, '')}</bdi>
+              </a>
+            ) : null}
+            <span className="flex items-center gap-1">
+              <CalendarDays className="h-3.5 w-3.5" />
+              {t('profile.joined', { date: formatDate(data.joined_at) })}
+            </span>
+            <span className="flex items-center gap-1">
+              <Globe className="h-3.5 w-3.5" />
+              {data.is_private ? t('settings.visibilityPrivate') : t('settings.visibilityPublic')}
+            </span>
+          </div>
+
+          <div className="mt-3.5 flex items-center gap-5 text-[13px]">
+            <span>
+              <strong className="text-text">{formatNumber(data.posts_count)}</strong>{' '}
+              <span className="text-muted">{tp('profile.count.posts', data.posts_count)}</span>
+            </span>
+            {data.restricted ? (
               <span>
-                <strong className="text-text">{formatNumber(data.following_count)}</strong> {t('profile.following')}
+                <strong className="text-text">{formatNumber(data.followers_count)}</strong>{' '}
+                <span className="text-muted">{tp('profile.count.followers', data.followers_count)}</span>
               </span>
-            </>
-          ) : (
-            <>
+            ) : (
               <button type="button" className="hover:text-text" onClick={() => setList('followers')}>
-                <strong className="text-text">{formatNumber(data.followers_count)}</strong> {t('profile.followers')}
+                <strong className="text-text">{formatNumber(data.followers_count)}</strong>{' '}
+                <span className="text-muted">{tp('profile.count.followers', data.followers_count)}</span>
               </button>
+            )}
+            {data.restricted ? (
+              <span>
+                <strong className="text-text">{formatNumber(data.following_count)}</strong>{' '}
+                <span className="text-muted">{tp('profile.count.following', data.following_count)}</span>
+              </span>
+            ) : (
               <button type="button" className="hover:text-text" onClick={() => setList('following')}>
-                <strong className="text-text">{formatNumber(data.following_count)}</strong> {t('profile.following')}
+                <strong className="text-text">{formatNumber(data.following_count)}</strong>{' '}
+                <span className="text-muted">{tp('profile.count.following', data.following_count)}</span>
               </button>
-            </>
-          )}
-          <span className="flex items-center gap-1">
-            <CalendarDays className="h-3.5 w-3.5" />
-            {t('profile.joined', { date: formatDate(data.joined_at) })}
-          </span>
+            )}
+          </div>
         </div>
       </section>
 
@@ -229,9 +283,8 @@ export function ProfilePage() {
           <p className="max-w-sm text-xs text-muted">{t('profile.restrictedBody')}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.3fr_1fr]">
-          <div className="space-y-4">
-            <nav className="card flex gap-1 overflow-x-auto px-2" role="tablist" aria-label={data.display_name}>
+        <div className="space-y-4">
+            <nav className="card flex w-full overflow-hidden" role="tablist" aria-label={data.display_name}>
               {(
                 [
                   ['posts', t('profile.tab.posts')],
@@ -246,7 +299,7 @@ export function ProfilePage() {
                   aria-selected={tab === key}
                   onClick={() => setTab(key)}
                   className={cn(
-                    '-mb-px shrink-0 border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-colors sm:px-3 sm:text-sm',
+                    'flex-1 border-b-2 px-3 py-3 text-[13px] font-medium transition-colors hover:bg-surface-2/60',
                     tab === key
                       ? 'border-[color:var(--primary)] text-[color:var(--text)]'
                       : 'border-transparent text-muted hover:text-[color:var(--text)]',
@@ -335,37 +388,6 @@ export function ProfilePage() {
                 ) : null}
               </section>
             ) : null}
-          </div>
-
-          <aside className="space-y-4">
-            <div className="card p-5">
-              <h2 className="text-sm font-semibold">{t('profile.followers')}</h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {data.followers_count === 0 ? <p className="text-xs text-muted">{t('profile.noFollowers')}</p> : null}
-                <Button size="sm" variant="secondary" onClick={() => setList('followers')}>
-                  {t('profile.loadFollowers')}
-                </Button>
-              </div>
-            </div>
-            <div className="card p-5">
-              <h2 className="text-sm font-semibold">{t('profile.following')}</h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {data.following_count === 0 ? <p className="text-xs text-muted">{t('profile.noFollowing')}</p> : null}
-                <Button size="sm" variant="secondary" onClick={() => setList('following')}>
-                  {t('profile.loadFollowing')}
-                </Button>
-              </div>
-            </div>
-            <div className="card p-5">
-              <h2 className="text-sm font-semibold">{t('profile.postsTitle')}</h2>
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <Badge tone="neutral">{formatNumber(data.posts_count)}</Badge>
-                <Link to="/home" className="text-xs link">
-                  {t('profile.viewPosts')}
-                </Link>
-              </div>
-            </div>
-          </aside>
         </div>
       )}
 

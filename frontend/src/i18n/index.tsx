@@ -8,6 +8,7 @@ interface I18nValue {
   dir: 'ltr' | 'rtl';
   isRtl: boolean;
   t: (path: string, vars?: Vars) => string;
+  tp: (path: string, count: number, vars?: Vars) => string;
   setLang: (lang: Language) => void;
   formatDate: (value: string | Date, options?: Intl.DateTimeFormatOptions) => string;
   formatDateTime: (value: string | Date) => string;
@@ -60,6 +61,23 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [lang],
   );
 
+  // Counted nouns need a plural form per language: English has one/other,
+  // Arabic has zero/one/two/few/many/other. Keys live next to the singular as
+  // `key_one`, `key_two`, and so on.
+  const tp = useCallback(
+    (path: string, count: number, vars?: Vars) => {
+      const dict: Dictionary = dictionaries[lang];
+      const rule = new Intl.PluralRules(lang === 'ar' ? 'ar-EG' : 'en-GB').select(count);
+      const withCount = { count, ...vars };
+      for (const key of [`${path}_${rule}`, `${path}_other`, path]) {
+        const value = readPath(dict, key) ?? readPath(dictionaries.en, key);
+        if (value) return interpolate(value, withCount);
+      }
+      return path;
+    },
+    [lang],
+  );
+
   const formatDate = useCallback(
     (value: string | Date, options?: Intl.DateTimeFormatOptions) =>
       new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', options ?? { dateStyle: 'medium' }).format(
@@ -83,8 +101,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<I18nValue>(
-    () => ({ lang, dir, isRtl: dir === 'rtl', t, setLang, formatDate, formatDateTime, formatNumber }),
-    [lang, dir, t, setLang, formatDate, formatDateTime, formatNumber],
+    () => ({ lang, dir, isRtl: dir === 'rtl', t, tp, setLang, formatDate, formatDateTime, formatNumber }),
+    [lang, dir, t, tp, setLang, formatDate, formatDateTime, formatNumber],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
