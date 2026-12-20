@@ -5,6 +5,8 @@ import {
   ChevronUp,
   Heart,
   MessageCircle,
+  Pause,
+  Play,
   Share2,
   Trash2,
   Upload,
@@ -33,7 +35,32 @@ export function ReelsPage() {
   const [scope, setScope] = useState<Scope>('discover');
   const [tag, setTag] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
-  const [muted, setMuted] = useState(true);
+  // Sound starts off, as it should on a feed; whatever the viewer chooses is remembered
+  // for next time instead of being reset on every visit.
+  const areaRef = useRef<HTMLDivElement | null>(null);
+  const [areaHeight, setAreaHeight] = useState<number | null>(null);
+  const [muted, setMuted] = useState(() => {
+    try {
+      return localStorage.getItem('bsocial:reels-muted') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  // The space a reel may use is whatever is left under the header, the tabs and the
+  // bottom bar. Measured rather than assumed, and re-measured when the window changes.
+  useEffect(() => {
+    const measure = () => {
+      const element = areaRef.current;
+      if (!element) return;
+      const navBar = window.innerWidth < 640 ? 72 : 0;
+      const available = window.innerHeight - element.getBoundingClientRect().top - navBar - 16;
+      setAreaHeight(Math.max(240, Math.round(available)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
 
   const query = useInfiniteQuery({
     queryKey: ['reels', scope, tag],
@@ -79,6 +106,10 @@ export function ReelsPage() {
         </div>
       </div>
 
+      {/* One reel fills the scroll area exactly, so the caption and the action rail are
+          always in view. The height is measured from where the list really starts: the
+          header, the tab bar and the legal notice all push it down by different amounts,
+          and a fixed viewport offset got that wrong on a phone. */}
       {query.isLoading ? (
         <Skeleton className="h-[70vh] w-full rounded-2xl" />
       ) : reels.length === 0 ? (
@@ -88,15 +119,30 @@ export function ReelsPage() {
           icon={<ChevronUp className="h-6 w-6" />}
         />
       ) : (
-        <div className="mx-auto w-full max-w-[480px] snap-y snap-mandatory overflow-y-auto rounded-2xl" style={{ maxHeight: 'calc(100vh - 12rem)' }}>
+        <div
+          ref={areaRef}
+          className="mx-auto w-full max-w-[480px] snap-y snap-mandatory overflow-y-auto rounded-2xl"
+          style={areaHeight ? { height: areaHeight } : undefined}
+        >
           {reels.map((reel) => (
             <ReelCard
               key={reel.id}
               reel={reel}
               muted={muted}
-              onToggleMute={() => setMuted((value) => !value)}
+              onToggleMute={() =>
+                setMuted((value) => {
+                  const next = !value;
+                  try {
+                    localStorage.setItem('bsocial:reels-muted', String(next));
+                  } catch {
+                    // A browser that refuses storage just does not remember the choice.
+                  }
+                  return next;
+                })
+              }
               onTag={setTag}
               canDelete={reel.can_delete}
+              height={areaHeight}
               currentUserId={user?.id ?? null}
               onDeleted={() => void queryClient.invalidateQueries({ queryKey: ['reels'] })}
             />
@@ -126,6 +172,7 @@ export function ReelsPage() {
 function ReelCard({
   reel,
   muted,
+  height,
   onToggleMute,
   onTag,
   canDelete,
@@ -133,6 +180,7 @@ function ReelCard({
 }: {
   reel: Reel;
   muted: boolean;
+  height: number | null;
   onToggleMute: () => void;
   onTag: (tag: string) => void;
   canDelete: boolean;
@@ -237,7 +285,10 @@ function ReelCard({
   const liked = reel.my_reaction !== null;
 
   return (
-    <article className="relative h-[calc(100vh-12rem)] snap-start overflow-hidden rounded-2xl border bg-black shadow-xl">
+    <article
+      className="relative snap-start overflow-hidden rounded-2xl border bg-black shadow-xl"
+      style={{ height: height ?? undefined }}
+    >
       {reel.media ? (
         <video
           ref={videoRef}
