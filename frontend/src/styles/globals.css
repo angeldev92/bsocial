@@ -83,6 +83,47 @@
   color-scheme: dark;
 }
 
+
+/* ---------------------------------------------------------------------------
+   Scale. One set of numbers for the whole product: type, space, radius,
+   elevation and motion. Screens use these tokens instead of choosing a size per
+   component, which is what keeps a feed and a settings page feeling like one
+   product.
+--------------------------------------------------------------------------- */
+:root {
+  --text-caption: 11px;
+  --text-meta: 12px;
+  --text-body: 14px;
+  --text-body-lg: 15px;
+  --text-title-sm: 17px;
+  --text-title: 20px;
+  --text-display: 24px;
+  --leading-tight: 1.25;
+  --leading-body: 1.55;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --elev-2: 0 12px 32px -20px rgba(0, 0, 0, 0.7);
+
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 260ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @layer base {
   * {
     border-color: var(--border);
@@ -135,13 +176,40 @@
 }
 
 @layer components {
+  /* Content first: a hairline edge and one soft step of elevation, so a column of
+     posts reads as separate pieces without every card casting a shadow. */
   .card {
-    @apply rounded-2xl border bg-surface shadow-card;
+    @apply border bg-surface;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--elev-1);
+    transition: box-shadow var(--dur-base) var(--ease-standard),
+      border-color var(--dur-base) var(--ease-standard);
+  }
+
+  .card-interactive:hover {
+    border-color: color-mix(in oklab, var(--border), var(--primary) 35%);
+    box-shadow: var(--elev-2);
   }
 
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition
-      duration-200 ease-smooth disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex select-none items-center justify-center gap-2 font-semibold;
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-body);
+    line-height: var(--leading-tight);
+    min-height: 38px;
+    transition: background-color var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard),
+      transform var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.995);
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
   }
 
   .btn-primary {
@@ -170,13 +238,18 @@
   }
 
   .btn-sm {
-    @apply px-3 py-1.5 text-xs;
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-meta);
+    min-height: 30px;
+    border-radius: var(--radius-sm);
   }
 
   .input {
-    @apply w-full rounded-xl border bg-bg-soft px-3.5 py-2.5 text-sm text-text
-      placeholder:text-muted focus:border-transparent focus:outline-none;
-    box-shadow: 0 0 0 0 transparent;
+    @apply w-full border bg-bg-soft text-text placeholder:text-muted focus:border-transparent focus:outline-none;
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-body);
+    transition: box-shadow var(--dur-fast) var(--ease-standard);
   }
 
   .input:focus {
@@ -207,8 +280,16 @@
   }
 
   .nav-item {
-    @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted transition
-      hover:bg-surface-2 hover:text-text;
+    @apply flex items-center gap-3 font-medium text-muted;
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-body);
+    transition: background-color var(--dur-fast) var(--ease-standard),
+      color var(--dur-fast) var(--ease-standard);
+  }
+
+  .nav-item:hover {
+    @apply bg-surface-2 text-text;
   }
 
   .nav-item-active {

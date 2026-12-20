@@ -182,17 +182,17 @@ export function PostCard({
   const VisibilityIcon = visibilityIcon[post.visibility];
 
   return (
-    <article className="card p-4">
+    <article className="card card-interactive p-4">
       <header className="flex items-start gap-3">
         <Link to={`/u/${post.author.username}`}>
           <Avatar src={post.author.avatar_url} name={post.author.display_name} />
         </Link>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
-            <Link to={`/u/${post.author.username}`} className="text-sm font-semibold hover:underline">
+            <Link to={`/u/${post.author.username}`} className="text-body font-semibold hover:underline">
               {post.author.display_name}
             </Link>
-            <span className="text-xs text-muted">@{post.author.username}</span>
+            <span className="text-meta text-muted">@{post.author.username}</span>
           </div>
           {post.source ? (
             <p className="mt-0.5 text-[11px] text-muted">
@@ -226,14 +226,14 @@ export function PostCard({
         />
       </header>
 
-      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.body}</p>
+      <p className="mt-3 whitespace-pre-wrap break-words text-body-lg">{post.body}</p>
 
       {post.link_url ? <LinkPreviewCard url={post.link_url} /> : null}
 
       {post.media.length > 0 ? <PostMedia media={post.media} /> : null}
 
       {reactionCount > 0 || post.comment_count > 0 ? (
-        <div className="mt-3 flex items-center gap-2 text-xs text-muted">
+        <div className="mt-3 flex items-center gap-2 text-meta text-muted">
           {reactionCount > 0 ? (
             <span className="inline-flex items-center gap-1">
               <span className="flex -space-x-1 rtl:space-x-reverse" aria-hidden>

@@ -18,6 +18,16 @@ export default {
         danger: 'var(--danger)',
         success: 'var(--success)',
       },
+      fontSize: {
+        // The product scale, so a screen never invents its own size.
+        caption: ['var(--text-caption)', { lineHeight: '1.35' }],
+        meta: ['var(--text-meta)', { lineHeight: '1.4' }],
+        body: ['var(--text-body)', { lineHeight: 'var(--leading-body)' }],
+        'body-lg': ['var(--text-body-lg)', { lineHeight: 'var(--leading-body)' }],
+        'title-sm': ['var(--text-title-sm)', { lineHeight: 'var(--leading-tight)' }],
+        title: ['var(--text-title)', { lineHeight: 'var(--leading-tight)', letterSpacing: '-0.01em' }],
+        display: ['var(--text-display)', { lineHeight: '1.15', letterSpacing: '-0.02em' }],
+      },
       fontFamily: {
         sans: ['Inter', 'IBM Plex Sans Arabic', 'system-ui', 'sans-serif'],
       },
@@ -26,11 +36,18 @@ export default {
         '2xl': '20px',
       },
       boxShadow: {
-        card: '0 18px 40px -24px rgba(0, 0, 0, 0.65)',
+        card: 'var(--elev-1)',
+        raised: 'var(--elev-2)',
         glow: '0 0 0 1px var(--ring), 0 10px 30px -12px var(--glow)',
       },
       transitionTimingFunction: {
         smooth: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        standard: 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+      transitionDuration: {
+        fast: '120ms',
+        base: '180ms',
+        slow: '260ms',
       },
       keyframes: {
         'fade-up': {
