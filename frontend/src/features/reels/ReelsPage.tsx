@@ -23,6 +23,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { CommentReaction } from '@/features/feed/CommentReaction';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 
@@ -442,6 +443,9 @@ function ReelCard({
                       <p className="text-sm" dir="auto">
                         {comment.body}
                       </p>
+                      <div className="mt-1 flex items-center gap-3 text-[11px] text-muted">
+                        <CommentReaction comment={comment} />
+                      </div>
                     </div>
                   </li>
                 ))}
