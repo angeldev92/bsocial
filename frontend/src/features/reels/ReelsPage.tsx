@@ -145,6 +145,9 @@ function ReelCard({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [body, setBody] = useState('');
+  const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [ready, setReady] = useState(false);
 
   // Autoplay only the reel that is actually on screen: muted, inline, and paused
   // again as soon as it scrolls away, so one clip never plays over another.
@@ -172,6 +175,18 @@ function ReelCard({
   }, [muted]);
 
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ['reels'] });
+
+  // Tap the clip to pause it; tap again to carry on. The button under the video says the
+  // same thing for anyone who cannot click the video itself.
+  const togglePlayback = () => {
+    const element = videoRef.current;
+    if (!element) return;
+    if (element.paused) {
+      void element.play().catch(() => undefined);
+    } else {
+      element.pause();
+    }
+  };
 
   const react = useMutation({
     mutationFn: (kind: ReactionKind | null) =>
@@ -227,14 +242,56 @@ function ReelCard({
         <video
           ref={videoRef}
           src={reel.media.url}
-          className="h-full w-full object-contain"
+          className="h-full w-full cursor-pointer object-contain"
           loop
           muted={muted}
           playsInline
           preload="metadata"
           aria-label={reel.caption ?? t('reels.videoLabel')}
+          onClick={togglePlayback}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onLoadedData={() => setReady(true)}
+          onTimeUpdate={(event) => {
+            const el = event.currentTarget;
+            setProgress(el.duration > 0 ? (el.currentTime / el.duration) * 100 : 0);
+          }}
         />
       ) : null}
+
+      {!ready ? (
+        <div className="absolute inset-0 grid place-items-center text-xs text-white/60" role="status">
+          {t('reels.loading')}
+        </div>
+      ) : null}
+
+      {ready && !playing ? (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <span className="grid h-16 w-16 place-items-center rounded-full bg-black/55 text-white">
+            <Play className="h-7 w-7 rtl:rotate-180" />
+          </span>
+        </div>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={togglePlayback}
+        aria-label={playing ? t('reels.pause') : t('reels.play')}
+        className="absolute end-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white"
+      >
+        {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 rtl:rotate-180" />}
+      </button>
+
+      <div
+        className="absolute inset-x-0 bottom-0 h-1 bg-white/20"
+        role="progressbar"
+        aria-label={t('reels.progress')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress)}
+      >
+        <div className="h-full bg-[color:var(--accent)]" style={{ width: `${progress}%` }} />
+      </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-4 pb-5">
         <div className="pointer-events-auto flex items-end justify-between gap-3">

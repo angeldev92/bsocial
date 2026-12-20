@@ -31,6 +31,12 @@ services:
       MEDIA_ROOT: /app/var/media
       EMAIL_BACKEND: ${EMAIL_BACKEND:-console}
       REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+      # Facebook sign-in. Empty means the button is not offered; set all three and it
+      # works. The redirect URI must match the Meta app exactly, scheme and path included.
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      FACEBOOK_REDIRECT_URI: ${FACEBOOK_REDIRECT_URI:-}
+      FACEBOOK_GRAPH_VERSION: ${FACEBOOK_GRAPH_VERSION:-v21.0}
     volumes:
       - media_data:/app/var/media
     depends_on:

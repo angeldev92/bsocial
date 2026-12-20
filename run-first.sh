@@ -292,8 +292,8 @@ info "Configuration written to .env:"
 info "  address : http://$BIND:$PORT"
 info "  open at : $PUBLIC_URL"
 info "  secrets : set, hidden (SECRET_KEY, database password)"
-info "  next    : the first account you register is a normal user; make it an admin with"
-info "            docker compose exec api python -m app.cli promote <username>"
+info "  next    : create your administrator account with"
+info "            docker compose exec api python -m app.cli create-admin --email you@example.com --username you"
 
 if [ "$NO_START" -eq 1 ]; then
   info ""
@@ -326,6 +326,34 @@ else
   info "  docker compose ps"
   info "  docker compose logs --tail=100 api"
 fi
+# ---------------------------------------------------------- first administrator
+# Offered here because it is the one step people forget, and because the first
+# account to register is an ordinary user: without this there is no way into /admin.
+if [ "$READY" -eq 1 ] && [ "$ASSUME_YES" -eq 0 ]; then
+  info ""
+  printf 'Create the first administrator now? [Y/n] '
+  read -r CREATE_ADMIN
+  case "${CREATE_ADMIN:-y}" in
+    n | N) info "Skipped. Run it later with:"
+           info "  docker compose exec api python -m app.cli create-admin --email you@example.com --username you" ;;
+    *)
+      printf 'Administrator email: '
+      read -r ADMIN_EMAIL
+      printf 'Administrator username: '
+      read -r ADMIN_USERNAME
+      if [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_USERNAME" ]; then
+        # No -T on purpose: the password prompt needs the terminal, and the CLI asks
+        # for it instead of taking it as an argument.
+        docker compose --project-directory "$REPO_ROOT" exec api \
+          python -m app.cli create-admin --email "$ADMIN_EMAIL" --username "$ADMIN_USERNAME" ||
+          warn "the administrator was not created; run the command above again to see why."
+      else
+        warn "email and username are both required; nothing was created."
+      fi
+      ;;
+  esac
+fi
+
 info ""
 info "Useful next commands:"
 info "  docker compose ps"
