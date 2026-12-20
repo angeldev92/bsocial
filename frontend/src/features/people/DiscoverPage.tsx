@@ -66,7 +66,11 @@ export function DiscoverPage() {
             aria-label={t('common.search')}
           />
         </div>
-        <Button type="submit">{t('common.search')}</Button>
+        {/* Nothing to search for until something is typed, so the button says so instead of
+            accepting a click that cannot change anything. */}
+        <Button type="submit" disabled={!term.trim()}>
+          {t('common.search')}
+        </Button>
       </form>
 
       <div className="card divide-y px-5">
