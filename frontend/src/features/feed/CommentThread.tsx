@@ -56,7 +56,7 @@ export function CommentThread({ postId, avatarUrl, displayName }: { postId: stri
               <div className="min-w-0 flex-1">
                 <div className="rounded-xl bg-surface-2 px-3 py-2">
                   <p className="text-xs font-semibold">{comment.author.display_name}</p>
-                  <p className="whitespace-pre-wrap break-words text-sm">{comment.body}</p>
+                  <p dir="auto" className="whitespace-pre-wrap break-words text-sm">{comment.body}</p>
                 </div>
                 <div className="mt-1 flex items-center gap-3 text-[11px] text-muted">
                   <time dateTime={comment.created_at}>{formatDateTime(comment.created_at)}</time>

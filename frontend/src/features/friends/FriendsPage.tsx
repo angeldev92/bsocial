@@ -71,7 +71,7 @@ export function FriendsPage() {
                   <Link to={`/u/${request.user.username}`} className="truncate text-sm font-medium hover:underline">
                     {request.user.display_name}
                   </Link>
-                  <p className="truncate text-xs text-muted">@{request.user.username}</p>
+                  <p className="truncate text-xs text-muted"><bdi className="handle">@{request.user.username}</bdi></p>
                 </div>
                 <Button size="sm" loading={accept.isPending} onClick={() => accept.mutate(request.id)}>
                   <Check className="h-3.5 w-3.5" />
@@ -104,7 +104,7 @@ export function FriendsPage() {
                   <Link to={`/u/${friend.username}`} className="truncate text-sm font-medium hover:underline">
                     {friend.display_name}
                   </Link>
-                  <p className="truncate text-xs text-muted">@{friend.username}</p>
+                  <p className="truncate text-xs text-muted"><bdi className="handle">@{friend.username}</bdi></p>
                 </div>
                 <Button
                   size="sm"

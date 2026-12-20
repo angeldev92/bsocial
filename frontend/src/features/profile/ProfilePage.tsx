@@ -126,7 +126,7 @@ export function ProfilePage() {
                 ) : null}
                 {data.is_private ? <Lock className="h-3.5 w-3.5 text-muted" /> : null}
               </h1>
-              <p className="text-sm text-muted">@{data.username}</p>
+              <p className="text-sm text-muted"><bdi className="handle">@{data.username}</bdi></p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -303,7 +303,7 @@ export function ProfilePage() {
             {tab === 'about' ? (
               <section className="card space-y-4 p-5">
                 <h2 className="text-sm font-semibold">{t('profile.tab.about')}</h2>
-                {data.bio ? <p className="whitespace-pre-line text-sm leading-relaxed">{data.bio}</p> : null}
+                {data.bio ? <p dir="auto" className="whitespace-pre-line text-sm leading-relaxed">{data.bio}</p> : null}
                 <dl className="grid gap-2 text-xs text-muted">
                   {data.location ? (
                     <div className="flex items-center gap-2">

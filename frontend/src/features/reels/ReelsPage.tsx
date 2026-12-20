@@ -351,7 +351,7 @@ function ReelCard({
             <Link to={`/u/${reel.author.username}`} className="flex items-center gap-2 text-sm font-semibold">
               <Avatar src={reel.author.avatar_url} name={reel.author.display_name} size="sm" />
               <span className="truncate">{reel.author.display_name}</span>
-              <span className="text-xs font-normal text-white/60">@{reel.author.username}</span>
+              <span className="text-xs font-normal text-white/60"><bdi className="handle">@{reel.author.username}</bdi></span>
             </Link>
             {reel.caption ? (
               <p className="line-clamp-3 text-sm text-white/90" dir="auto">

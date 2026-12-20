@@ -114,7 +114,7 @@ export function SearchPage() {
                       <Link to={`/u/${person.username}`} className="truncate text-sm font-semibold">
                         {person.display_name}
                       </Link>
-                      <p className="truncate text-xs text-muted">@{person.username}</p>
+                      <p className="truncate text-xs text-muted"><bdi className="handle">@{person.username}</bdi></p>
                     </div>
                   </li>
                 ))}

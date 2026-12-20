@@ -164,7 +164,7 @@ export function PrivacySettingsPage() {
           {blocks.data && blocks.data.length > 0 ? (
             blocks.data.map((item) => (
               <div key={item.id} className="flex items-center justify-between gap-2 py-1">
-                <span className="text-sm">@{item.username}</span>
+                <span className="text-sm"><bdi className="handle">@{item.username}</bdi></span>
                 <Button
                   size="sm"
                   variant="ghost"

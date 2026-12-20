@@ -192,7 +192,7 @@ export function PostCard({
             <Link to={`/u/${post.author.username}`} className="text-body font-semibold hover:underline">
               {post.author.display_name}
             </Link>
-            <span className="text-meta text-muted">@{post.author.username}</span>
+            <span className="text-meta text-muted"><bdi className="handle">@{post.author.username}</bdi></span>
           </div>
           {post.source ? (
             <p className="mt-0.5 text-[11px] text-muted">
@@ -226,7 +226,7 @@ export function PostCard({
         />
       </header>
 
-      <p className="mt-3 whitespace-pre-wrap break-words text-body-lg">{post.body}</p>
+      <p dir="auto" className="mt-3 whitespace-pre-wrap break-words text-body-lg">{post.body}</p>
 
       {post.link_url ? <LinkPreviewCard url={post.link_url} /> : null}
 

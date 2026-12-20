@@ -72,7 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-bg-soft/80 px-4 py-6 backdrop-blur lg:flex">
         <Brand />
-        <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label={t('nav.primary')}>
+        <nav className="mt-8 flex flex-1 flex-col gap-0.5" aria-label={t('nav.primary')}>
           {items.map((item) => (
             <NavLink
               key={item.to}
@@ -92,12 +92,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span>{t(`themes.${theme}`)}</span>
           </button>
           {user ? (
-            <div className="rounded-2xl border bg-surface p-3">
+            <div className="card p-3">
               <div className="flex items-center gap-2.5">
                 <Avatar src={user.avatar_url} name={user.display_name} size="md" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{user.display_name}</p>
-                  <p className="truncate text-xs text-muted">@{user.username}</p>
+                  <p className="truncate text-body font-semibold">{user.display_name}</p>
+                  <p className="truncate text-meta text-muted"><bdi className="handle">@{user.username}</bdi></p>
                 </div>
               </div>
               <button
@@ -135,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {menuOpen && user ? (
         <div className="border-b bg-surface px-4 py-3 lg:hidden">
           <p className="text-sm font-semibold">{user.display_name}</p>
-          <p className="mb-3 text-xs text-muted">@{user.username}</p>
+          <p className="mb-3 text-xs text-muted"><bdi className="handle">@{user.username}</bdi></p>
           <button type="button" onClick={handleSignOut} className="btn btn-secondary btn-sm w-full">
             <LogOut className="h-3.5 w-3.5" />
             {t('nav.signOut')}

@@ -25,7 +25,7 @@ export function UserRow({ user, onFollow, onUnfollow, busy, isSelf }: UserRowPro
           <span className="truncate">{user.display_name}</span>
           {user.is_private ? <Lock className="h-3 w-3 text-muted" aria-label={t('discover.private')} /> : null}
         </Link>
-        <p className="truncate text-xs text-muted">@{user.username}</p>
+        <p className="truncate text-xs text-muted"><bdi className="handle">@{user.username}</bdi></p>
       </div>
       {isSelf ? (
         <span className="chip">{t('discover.you')}</span>

@@ -475,14 +475,14 @@ export function MessagesPage() {
                               )}
                             >
                               <span className="block font-semibold" dir="auto">
-                                @{message.reply_to.sender_username}
+                                <bdi className="handle">@{message.reply_to.sender_username}</bdi>
                               </span>
                               <span className="block truncate" dir="auto">
                                 {message.reply_to.excerpt}
                               </span>
                             </div>
                           ) : null}
-                          {body ? <p className="whitespace-pre-wrap break-words">{body}</p> : null}
+                          {body ? <p dir="auto" className="whitespace-pre-wrap break-words">{body}</p> : null}
                           <time className="mt-1 block text-[10px] opacity-70" dateTime={message.created_at}>
                             {formatDateTime(message.created_at)}
                           </time>
@@ -629,7 +629,7 @@ export function MessagesPage() {
               <p className="mt-2 text-sm font-semibold">{label(conversation)}</p>
               {conversation.kind === 'direct' ? (
                 <p className="text-xs text-muted">
-                  @{conversation.participants.find((person) => person.id !== user?.id)?.username}
+                  <bdi className="handle">@{conversation.participants.find((person) => person.id !== user?.id)?.username}</bdi>
                 </p>
               ) : (
                 <p className="text-xs text-muted">
@@ -728,7 +728,7 @@ function NewMessageModal({
                   <Avatar src={person.avatar_url} name={person.display_name} size="sm" />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold">{person.display_name}</span>
-                    <span className="block truncate text-xs text-muted">@{person.username}</span>
+                    <span className="block truncate text-xs text-muted"><bdi className="handle">@{person.username}</bdi></span>
                   </span>
                 </button>
               </li>

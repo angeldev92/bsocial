@@ -71,7 +71,7 @@ export function HomePage() {
             </div>
             <div>
               <h1 className="text-xl font-bold">{t('home.greeting', { name: user.display_name })}</h1>
-              <p className="text-sm text-muted">@{user.username}</p>
+              <p className="text-sm text-muted"><bdi className="handle">@{user.username}</bdi></p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -171,7 +171,7 @@ export function HomePage() {
                   <div key={request.id} className="flex items-center justify-between gap-2 py-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{request.user.display_name}</p>
-                      <p className="truncate text-xs text-muted">@{request.user.username}</p>
+                      <p className="truncate text-xs text-muted"><bdi className="handle">@{request.user.username}</bdi></p>
                     </div>
                     <div className="flex gap-1.5">
                       <Button

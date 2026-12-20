@@ -143,7 +143,7 @@ export function ModerationPage() {
                   <div>
                     <p className="text-sm font-semibold">
                       {report.reporter?.display_name ?? t('reports.unknownReporter')}{' '}
-                      <span className="text-xs font-normal text-muted">@{report.reporter?.username}</span>
+                      <span className="text-xs font-normal text-muted"><bdi className="handle">@{report.reporter?.username}</bdi></span>
                     </p>
                     <p className="text-[11px] text-muted">
                       {t(`reports.reasons.${report.reason}` as const)} · {report.target_type} ·{' '}

@@ -146,6 +146,14 @@
     font-family: 'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif;
   }
 
+  /* A timestamp is a run of Latin digits and separators. Isolating it keeps it whole
+     inside an Arabic sentence instead of letting punctuation jump across it. */
+  time,
+  code,
+  .numeric {
+    unicode-bidi: isolate;
+  }
+
   h1, h2, h3, h4 {
     @apply font-semibold tracking-tight;
   }
@@ -295,6 +303,19 @@
   .nav-item-active {
     @apply bg-surface-2 text-text;
     box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  /* A handle is Latin text with an @ in front. Inside an Arabic paragraph the browser
+     reorders it and the @ jumps to the far end, so it is isolated and pinned LTR. */
+  .handle {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  /* User-written text carries its own direction: an English post inside an Arabic feed
+     must not inherit RTL punctuation. */
+  .user-text {
+    unicode-bidi: plaintext;
   }
 
   .divider {

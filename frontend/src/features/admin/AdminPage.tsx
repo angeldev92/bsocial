@@ -167,7 +167,7 @@ export function AdminPage() {
               {users.data?.items.map((row) => (
                 <tr key={row.id} className="border-t">
                   <td className="py-2">
-                    <span className="font-medium">@{row.username}</span>
+                    <span className="font-medium"><bdi className="handle">@{row.username}</bdi></span>
                     <span className="block text-muted">{row.display_name}</span>
                   </td>
                   <td className="py-2 text-muted">{row.email}</td>
@@ -254,7 +254,7 @@ export function AdminPage() {
       >
         <div className="space-y-3">
           <p className="text-sm">
-            @{target?.user.username} · {target?.user.email}
+            <bdi className="handle">@{target?.user.username}</bdi> · {target?.user.email}
           </p>
           <Input label={t('admin.reason')} value={reason} onChange={(event) => setReason(event.target.value)} />
           {target?.action === 'suspend' ? (
