@@ -112,7 +112,10 @@ export function HomePage() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
+      {/* minmax(0, ...) rather than a plain fraction: a fraction track is never narrower
+          than its content's minimum, and the right column's rows (a user agent, a date) are
+          nowrap, which pushed the whole page sideways just above the lg breakpoint. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section className="space-y-4">
           <Feed />
 

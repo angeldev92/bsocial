@@ -102,7 +102,9 @@ async function measure(page: Page) {
 
 const OVERLAP = 28; // how far the avatar hangs over the cover, in px
 
-for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+// 1024 is the width where the sidebar appears: the two columns are at their tightest
+// there, which is where a fraction track used to push the page sideways.
+for (const viewport of [{ width: 1280, height: 900 }, { width: 1024, height: 900 }, { width: 390, height: 844 }]) {
   for (const lang of ['en', 'ar'] as const) {
     test(`the home header holds together at ${viewport.width}px (${lang})`, async ({ page, request }) => {
       const account = newAccount();
