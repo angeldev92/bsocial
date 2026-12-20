@@ -50,6 +50,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DEFAULT_PASSWORD = "SeedDemo!2026"
+
+# The sign-in history shows the user agent, so the seeded accounts should look like
+# they arrive from a normal browser rather than from a script.
+BROWSER_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 STATE_FILE = Path(__file__).with_name(".seed-state.json")
 
 # ---------------------------------------------------------------------------
@@ -82,7 +89,7 @@ class Client:
 
     def _request(self, method: str, path: str, *, body=None, form=None, raw=None, content_type=None):
         url = f"{self.base}{path}"
-        headers = {"accept": "application/json", "user-agent": "bsocial-seed/1.0"}
+        headers = {"accept": "application/json", "user-agent": BROWSER_UA}
         data = None
         if body is not None:
             data = json.dumps(body).encode()
@@ -243,28 +250,52 @@ def post_image(rng: random.Random) -> bytes:
     return rng.choice(_POST_IMAGES)
 
 
+AVATAR_STYLES = ("circle", "split", "rings", "dots", "stripes", "quadrants")
+
+
 def avatar_image(size: int, rng: random.Random) -> bytes:
-    """A circle of colour on a dark square: an avatar without a photograph."""
+    """A small abstract portrait, different in shape for every account.
+
+    A feed of identical gradient circles reads as generated at a glance, so the
+    style is drawn from a list and the colours from the palette list.
+    """
+    style = rng.choice(AVATAR_STYLES)
     start, end = PALETTES[rng.randrange(len(PALETTES))]
-    cx, cy = size / 2, size / 2
-    radius = size * 0.42
+    other = PALETTES[rng.randrange(len(PALETTES))][1]
     background = (12, 11, 20)
+    cx, cy = size / 2, size / 2
+    radius = size * 0.44
+    period = rng.choice([14, 18, 22, 26])
     rows = bytearray(size * size * 3)
+
+    def inside(x: float, y: float) -> bool:
+        dx, dy = x - cx, y - cy
+        return dx * dx + dy * dy <= radius * radius
+
     for y in range(size):
         for x in range(size):
-            dx, dy = x - cx, y - cy
-            distance = (dx * dx + dy * dy) ** 0.5
-            if distance <= radius:
-                t = (x / max(size - 1, 1) + y / max(size - 1, 1)) / 2
-                r, g, b = _mix(start, end, t)
-                edge = min(1.0, max(0.0, (radius - distance) / 6))
-                r = int(background[0] + (r - background[0]) * edge)
-                g = int(background[1] + (g - background[1]) * edge)
-                b = int(background[2] + (b - background[2]) * edge)
-            else:
+            if not inside(x, y):
                 r, g, b = background
+            else:
+                t = (x / max(size - 1, 1) + y / max(size - 1, 1)) / 2
+                if style == "circle":
+                    r, g, b = _mix(start, end, t)
+                elif style == "split":
+                    r, g, b = _mix(start, end, 0.85) if x < size / 2 else other
+                elif style == "rings":
+                    distance = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+                    r, g, b = _mix(start, end, 0.5) if int(distance / (period / 2)) % 2 else start
+                elif style == "dots":
+                    on = ((x // period) + (y // period)) % 2 == 0
+                    r, g, b = other if on else _mix(start, end, 0.6)
+                elif style == "stripes":
+                    on = (x + y) // period % 2 == 0
+                    r, g, b = other if on else start
+                else:  # quadrants
+                    quadrant = (x > size / 2) + 2 * (y > size / 2)
+                    r, g, b = [start, end, other, _mix(start, other, 0.5)][quadrant]
             i = (y * size + x) * 3
-            rows[i], rows[i + 1], rows[i + 2] = r, g, b
+            rows[i], rows[i + 1], rows[i + 2] = int(r), int(g), int(b)
     return write_png(size, size, bytes(rows))
 
 
@@ -420,6 +451,77 @@ COMMENTS = {
 }
 
 
+ARABIC_LATIN = {
+    "ا": "a", "أ": "a", "إ": "e", "آ": "a", "ب": "b", "ت": "t", "ث": "th", "ج": "g",
+    "ح": "h", "خ": "kh", "د": "d", "ذ": "z", "ر": "r", "ز": "z", "س": "s", "ش": "sh",
+    "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "q",
+    "ك": "k", "ل": "l", "م": "m", "ن": "n", "ه": "h", "و": "w", "ي": "y", "ى": "a",
+    "ة": "a", "ء": "", "ئ": "e", "ؤ": "o", "لا": "la",
+}
+
+
+# How these names are actually written in latin letters. A mechanical letter map
+# turns هند into "hnd"; people write "hend".
+NAME_LATIN = {
+    "ياسمين": "yasmin", "محمود": "mahmoud", "سلمى": "salma", "أحمد": "ahmed", "نور": "nour",
+    "كريم": "karim", "هبة": "heba", "مصطفى": "mostafa", "دينا": "dina", "طارق": "tarek",
+    "منة": "menna", "شريف": "sherif", "رانيا": "rania", "عمر": "omar", "فاطمة": "fatma",
+    "حسام": "hossam", "مي": "mai", "أمير": "amir", "ندى": "nada", "زياد": "ziad",
+    "خالد": "khaled", "ريم": "reem", "بسنت": "basant", "مروان": "marwan", "سارة": "sara",
+    "أيمن": "ayman", "لمياء": "lamia", "حازم": "hazem", "شيماء": "shaimaa", "لينا": "lina",
+    "عبدالله": "abdullah", "مريم": "mariam", "سيف": "seif", "هند": "hend", "ياسر": "yasser",
+    "جنى": "jana", "أنس": "anas", "روان": "rawan", "ماجد": "maged", "دانة": "dana",
+    "فيصل": "faisal", "شهد": "shahd", "تركي": "turki", "غادة": "ghada", "نايف": "nayef",
+    "أروى": "arwa", "بدر": "badr", "لطيفة": "latifa", "راشد": "rashed",
+    "الشامي": "elshamy", "عبد الرحمن": "abdelrahman", "الفقي": "elfeky", "منصور": "mansour",
+    "السيد": "elsayed", "حجازي": "hegazy", "شعبان": "shaban", "القاضي": "elkady",
+    "رمضان": "ramadan", "عز الدين": "ezzeldin", "بركات": "barakat", "سليمان": "soliman",
+    "النجار": "elnaggar", "الحلبي": "elhalaby", "الدوسري": "eldosari", "العتيبي": "elotaibi",
+    "الخطيب": "elkhateeb", "مرعي": "marai", "زيتون": "zeitoun", "الطحان": "eltahan",
+    "الجابر": "eljaber", "الحمودي": "elhamoudi", "سعادة": "saada", "العمري": "elomari",
+    "قنديل": "kandil", "الشريف": "elsherif", "بسيوني": "basyouni", "الغريب": "elghareeb",
+    "الحداد": "elhadad", "عوض": "awad", "عز": "ezz", "الدين": "eldin", "أبو": "abu",
+    "بكر": "bakr", "الصادق": "elsadek",
+}
+
+
+def transliterate(name: str) -> str:
+    """Write an Arabic name in latin letters, so a handle still names its owner."""
+    if name in NAME_LATIN:
+        return NAME_LATIN[name]
+    out: list[str] = []
+    for word in name.split():
+        if word in NAME_LATIN:
+            out.append(NAME_LATIN[word])
+            out.append("_")
+            continue
+        for char in word:
+            if char in ARABIC_LATIN:
+                out.append(ARABIC_LATIN[char])
+            elif char.isascii() and char.isalpha():
+                out.append(char.lower())
+        out.append("_")
+    slug = "".join(out)
+    while "__" in slug:
+        slug = slug.replace("__", "_")
+    return slug.strip("_")
+
+
+def _unused_transliterate(name: str) -> str:
+    out = []
+    for char in name:
+        if char in ARABIC_LATIN:
+            out.append(ARABIC_LATIN[char])
+        elif char.isascii() and char.isalpha():
+            out.append(char.lower())
+        elif char in " -_":
+            out.append("_")
+    slug = "".join(out)
+    while "__" in slug:
+        slug = slug.replace("__", "_")
+    return slug.strip("_")
+
+
 @dataclass
 class Persona:
     index: int
@@ -453,15 +555,25 @@ def build_personas(count: int, email_base: str, seed: int) -> list[Persona]:
             first = person_rng.choice(FIRST_EN)
             last = person_rng.choice(LAST_EN)
             display = f"{first} {last}"
-        # Handles are latin for everyone: the platform's username rule is ascii, and
-        # plenty of people with Arabic names pick a latin handle anyway.
-        handle = f"{person_rng.choice(FIRST_EN).lower()}_{person_rng.choice(LAST_EN).lower()}"
-        handle = "".join(ch for ch in handle if ch.isalnum() or ch == "_").lower()
-        if not handle[0].isalpha():
+        # The handle is the person's own name in latin letters, because a handle that
+        # disagrees with the display name is the first thing that gives a fake
+        # account away.
+        parts = transliterate(display).split("_")
+        parts = [part for part in parts if part]
+        if len(parts) >= 2:
+            handle = f"{parts[0]}_{parts[-1]}"
+        elif parts:
+            handle = parts[0]
+        else:
+            handle = f"user{index + 1}"
+        handle = "".join(ch for ch in handle if ch.isascii() and (ch.isalnum() or ch == "_"))[:22]
+        if not handle or not handle[0].isalpha():
             handle = f"u{handle}"
-        username = f"{handle[:20]}{index + 1}"
+        username = handle
+        suffix = 2
         while username in used_usernames:
-            username = f"{handle[:17]}{index + 1}{person_rng.randrange(10, 99)}"
+            username = f"{handle[:20]}{suffix}"
+            suffix += 1
         used_usernames.add(username)
         voice = VOICES[index % len(VOICES)]
         city = person_rng.choice(CITIES)
