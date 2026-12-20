@@ -443,6 +443,13 @@ export const api = {
     decline: (id: string) => rawRequest<{ message: string }>(`/friends/requests/${id}/decline`, { method: 'POST' }),
     remove: (username: string) => rawRequest<{ message: string }>(`/friends/${username}`, { method: 'DELETE' }),
   },
+  links: {
+    preview: (url: string) =>
+      rawRequest<{ url: string; title: string; description: string; image_url: string | null; site_name: string | null }>(
+        '/links/preview',
+        { method: 'POST', body: { url } },
+      ),
+  },
   conversations: {
     list: (limit = 20, offset = 0) =>
       rawRequest<ConversationPage>(`/conversations?limit=${limit}&offset=${offset}`),

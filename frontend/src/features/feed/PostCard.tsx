@@ -13,6 +13,7 @@ import type { Post, ReactionKind } from '@/lib/types';
 import { REACTION_GLYPHS, REACTION_KINDS } from './reactions';
 import { CommentThread } from './CommentThread';
 import { PostOptionsMenu } from './PostOptionsMenu';
+import { LinkPreviewCard } from './LinkPreviewCard';
 import { StickerImage } from '@/features/stickers/StickerImage';
 
 const visibilityIcon = {
@@ -227,16 +228,7 @@ export function PostCard({
 
       <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.body}</p>
 
-      {post.link_url ? (
-        <a
-          href={post.link_url}
-          target="_blank"
-          rel="noopener noreferrer nofollow"
-          className="mt-3 block truncate rounded-xl border px-3 py-2 text-xs link"
-        >
-          {post.link_url}
-        </a>
-      ) : null}
+      {post.link_url ? <LinkPreviewCard url={post.link_url} /> : null}
 
       {post.media.length > 0 ? <PostMedia media={post.media} /> : null}
 

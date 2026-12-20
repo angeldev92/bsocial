@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     rate_limit_register_per_hour: int = 20
     rate_limit_password_reset_per_hour: int = 10
     rate_limit_upload_per_hour: int = 60
+    rate_limit_link_preview_per_hour: int = 120
     rate_limit_reports_per_hour: int = 30
     rate_limit_messages_per_minute: int = 60
     rate_limit_global_per_minute: int = 600

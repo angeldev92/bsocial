@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     groups,
     health,
     legal,
+    links,
     media,
     messaging,
     notifications,
@@ -35,6 +36,7 @@ api_router.include_router(account.router)
 api_router.include_router(users.router)
 api_router.include_router(media.router)
 api_router.include_router(content.router)
+api_router.include_router(links.router)
 api_router.include_router(friends.router)
 api_router.include_router(groups.router)
 api_router.include_router(pages.router)
