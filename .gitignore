@@ -32,3 +32,4 @@ var/
 backend/var/
 *.log
 .DS_Store
+scripts/.seed-state.json

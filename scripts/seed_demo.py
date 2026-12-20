@@ -1,0 +1,858 @@
+#!/usr/bin/env python3
+"""Fill a Bsocial deployment with a realistic-looking crowd.
+
+Why this exists: an empty social network cannot be judged. You cannot tell
+whether the feed, the profiles, the notifications or the reactions look right
+when there is nothing in them. This script creates a small population of
+ordinary accounts, writes posts for them, and has them react to each other, so
+the platform can be reviewed the way a person would see it.
+
+What it deliberately does not do:
+
+* it does not copy anyone's posts. Every sentence comes from the templates in
+  this file, written for this purpose, and the generator refuses to emit the
+  same body twice;
+* it does not use photographs of real people. The images are abstract shapes
+  drawn here, byte by byte, so there is no licence to get wrong;
+* it does not touch the database. Every account, post, reaction and follow goes
+  through the public HTTP API, which means running it also exercises the
+  platform;
+* it never makes an administrator. The accounts it creates are plain members.
+
+The only exception is `--backdate`, which is a demo-only convenience explained
+where it is implemented.
+
+Usage:
+
+    python scripts/seed_demo.py --base-url http://localhost:8080
+
+    python scripts/seed_demo.py --base-url https://bsocial.example \\
+        --count 50 --posts 30 --email-base demo@example.com
+
+Running it twice is safe: accounts are matched by their email, and a persona
+only receives the posts it is still missing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import struct
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+import zlib
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+DEFAULT_PASSWORD = "SeedDemo!2026"
+STATE_FILE = Path(__file__).with_name(".seed-state.json")
+
+# ---------------------------------------------------------------------------
+# HTTP
+# ---------------------------------------------------------------------------
+
+
+class ApiError(RuntimeError):
+    def __init__(self, status: int, body: str, headers: dict | None = None):
+        super().__init__(f"HTTP {status}: {body[:300]}")
+        self.status = status
+        self.body = body
+        self.headers = headers or {}
+
+
+class Client:
+    """A tiny JSON client. Stdlib only, so it runs anywhere the app runs."""
+
+    # The platform rate-limits registration, uploads and the API in general. A seed
+    # run is a burst of traffic, so it paces itself and backs off when told to slow
+    # down instead of hammering the door.
+    min_interval = 1.0 / 20
+    max_retries = 7
+
+    def __init__(self, base_url: str, timeout: float = 30.0):
+        self.base = base_url.rstrip("/")
+        self.timeout = timeout
+        self.token: str | None = None
+        self._last = 0.0
+
+    def _request(self, method: str, path: str, *, body=None, form=None, raw=None, content_type=None):
+        url = f"{self.base}{path}"
+        headers = {"accept": "application/json", "user-agent": "bsocial-seed/1.0"}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["content-type"] = "application/json"
+        elif form is not None:
+            data = form
+            headers["content-type"] = content_type or "application/octet-stream"
+        elif raw is not None:
+            data = raw
+            headers["content-type"] = content_type or "application/octet-stream"
+        if self.token:
+            headers["authorization"] = f"Bearer {self.token}"
+
+        attempt = 0
+        while True:
+            gap = time.monotonic() - self._last
+            if gap < self.min_interval:
+                time.sleep(self.min_interval - gap)
+            self._last = time.monotonic()
+            request = urllib.request.Request(url, data=data, method=method, headers=headers)
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    payload = response.read()
+                    return response.status, (json.loads(payload) if payload else None)
+            except urllib.error.HTTPError as error:
+                body = error.read().decode("utf-8", "replace")
+                retry_after = error.headers.get("retry-after") if error.headers else None
+                if error.code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
+                    attempt += 1
+                    wait = float(retry_after) if retry_after and retry_after.isdigit() else min(60.0, 2.0 ** attempt)
+                    log(f"  . {error.code} on {path}; waiting {wait:.0f}s (attempt {attempt})")
+                    time.sleep(wait)
+                    continue
+                raise ApiError(error.code, body, dict(error.headers or {})) from None
+
+    def get(self, path: str):
+        return self._request("GET", path)[1]
+
+    def post(self, path: str, body=None):
+        return self._request("POST", path, body=body)[1]
+
+    def patch(self, path: str, body=None):
+        return self._request("PATCH", path, body=body)[1]
+
+    def put(self, path: str, body=None):
+        return self._request("PUT", path, body=body)[1]
+
+    def upload(self, path: str, filename: str, data: bytes, mime: str):
+        boundary = f"----bsocial{uuid.uuid4().hex}"
+        parts = [
+            f"--{boundary}\r\n".encode(),
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'.encode(),
+            f"Content-Type: {mime}\r\n\r\n".encode(),
+            data,
+            f"\r\n--{boundary}--\r\n".encode(),
+        ]
+        return self._request(
+            "POST", path, form=b"".join(parts), content_type=f"multipart/form-data; boundary={boundary}"
+        )[1]
+
+
+# ---------------------------------------------------------------------------
+# Images: PNG written by hand so there is no dependency and nothing borrowed
+# ---------------------------------------------------------------------------
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _chunk(kind: bytes, payload: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(payload))
+        + kind
+        + payload
+        + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+    )
+
+
+def write_png(width: int, height: int, pixels: bytes) -> bytes:
+    """Encode RGB rows (already filtered with filter type 0) as a PNG."""
+    raw = bytearray()
+    stride = width * 3
+    for y in range(height):
+        raw.append(0)
+        raw.extend(pixels[y * stride : (y + 1) * stride])
+    return (
+        PNG_SIGNATURE
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+        + _chunk(b"IEND", b"")
+    )
+
+
+def _mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    return (
+        int(a[0] + (b[0] - a[0]) * t),
+        int(a[1] + (b[1] - a[1]) * t),
+        int(a[2] + (b[2] - a[2]) * t),
+    )
+
+
+PALETTES = [
+    ((24, 18, 48), (139, 92, 246)),
+    ((18, 30, 40), (56, 189, 248)),
+    ((40, 22, 18), (255, 122, 47)),
+    ((16, 32, 26), (52, 211, 153)),
+    ((32, 20, 34), (236, 72, 153)),
+    ((22, 24, 34), (148, 163, 184)),
+    ((30, 26, 14), (250, 204, 21)),
+]
+
+
+def gradient_image(width: int, height: int, rng: random.Random, *, shapes: int = 3) -> bytes:
+    """A soft diagonal gradient with a few translucent circles over it."""
+    start, end = PALETTES[rng.randrange(len(PALETTES))]
+    angle = rng.random()
+    rows = bytearray(width * height * 3)
+    for y in range(height):
+        for x in range(width):
+            t = ((x / max(width - 1, 1)) * angle + (y / max(height - 1, 1)) * (1 - angle))
+            r, g, b = _mix(start, end, min(max(t, 0.0), 1.0))
+            i = (y * width + x) * 3
+            rows[i] = r
+            rows[i + 1] = g
+            rows[i + 2] = b
+    for _ in range(shapes):
+        cx = rng.uniform(0, width)
+        cy = rng.uniform(0, height)
+        radius = rng.uniform(min(width, height) * 0.15, min(width, height) * 0.45)
+        tint = rng.choice([(255, 255, 255), (10, 10, 20), end])
+        strength = rng.uniform(0.06, 0.16)
+        x0, x1 = max(int(cx - radius), 0), min(int(cx + radius), width)
+        y0, y1 = max(int(cy - radius), 0), min(int(cy + radius), height)
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                dx, dy = x - cx, y - cy
+                if dx * dx + dy * dy > radius * radius:
+                    continue
+                i = (y * width + x) * 3
+                rows[i] = int(rows[i] + (tint[0] - rows[i]) * strength)
+                rows[i + 1] = int(rows[i + 1] + (tint[1] - rows[i + 1]) * strength)
+                rows[i + 2] = int(rows[i + 2] + (tint[2] - rows[i + 2]) * strength)
+    return write_png(width, height, bytes(rows))
+
+
+_POST_IMAGES: list[bytes] = []
+
+
+def post_image(rng: random.Random) -> bytes:
+    """A small pool of drawings, shared across posts.
+
+    Drawing one image per post would make the run minutes longer for no visible
+    difference: the pool is wide enough that a feed does not look repetitive.
+    """
+    global _POST_IMAGES
+    if not _POST_IMAGES:
+        pool_rng = random.Random(4242)
+        _POST_IMAGES = [gradient_image(900, 700, pool_rng, shapes=2 + (index % 3)) for index in range(8)]
+    return rng.choice(_POST_IMAGES)
+
+
+def avatar_image(size: int, rng: random.Random) -> bytes:
+    """A circle of colour on a dark square: an avatar without a photograph."""
+    start, end = PALETTES[rng.randrange(len(PALETTES))]
+    cx, cy = size / 2, size / 2
+    radius = size * 0.42
+    background = (12, 11, 20)
+    rows = bytearray(size * size * 3)
+    for y in range(size):
+        for x in range(size):
+            dx, dy = x - cx, y - cy
+            distance = (dx * dx + dy * dy) ** 0.5
+            if distance <= radius:
+                t = (x / max(size - 1, 1) + y / max(size - 1, 1)) / 2
+                r, g, b = _mix(start, end, t)
+                edge = min(1.0, max(0.0, (radius - distance) / 6))
+                r = int(background[0] + (r - background[0]) * edge)
+                g = int(background[1] + (g - background[1]) * edge)
+                b = int(background[2] + (b - background[2]) * edge)
+            else:
+                r, g, b = background
+            i = (y * size + x) * 3
+            rows[i], rows[i + 1], rows[i + 2] = r, g, b
+    return write_png(size, size, bytes(rows))
+
+
+# ---------------------------------------------------------------------------
+# People
+# ---------------------------------------------------------------------------
+
+# Common given names and family names, the way a real feed looks: Egyptian,
+# Gulf, Levantine and English mixes. These are ordinary combinations, not any
+# one real person.
+FIRST_AR = [
+    "ياسمين", "محمود", "سلمى", "أحمد", "نور", "كريم", "هبة", "مصطفى", "دينا", "طارق",
+    "منة", "شريف", "رانيا", "عمر", "فاطمة", "حسام", "مي", "أمير", "ندى", "زياد",
+    "خالد", "ريم", "بسنت", "مروان", "سارة", "أيمن", "لمياء", "حازم", "شيماء", "أيمن",
+    "لينا", "عبدالله", "مريم", "سيف", "هند", "ياسر", "جنى", "أنس", "روان", "ماجد",
+    "دانة", "فيصل", "شهد", "تركي", "غادة", "نايف", "أروى", "بدر", "لطيفة", "راشد",
+]
+LAST_AR = [
+    "الشامي", "عبد الرحمن", "الفقي", "منصور", "السيد", "حجازي", "شعبان", "القاضي",
+    "رمضان", "عز الدين", "بركات", "سليمان", "النجار", "الحلبي", "الدوسري", "العتيبي",
+    "الخطيب", "مرعي", "زيتون", "الطحان", "الجابر", "الحمودي", "سعادة", "العمري",
+    "قنديل", "الشريف", "بسيوني", "الغريب", "الحداد", "عوض",
+]
+FIRST_EN = [
+    "Mariam", "Yusuf", "Salma", "Karim", "Hana", "Adam", "Layla", "Omar", "Nadia", "Tarek",
+    "Farida", "Hassan", "Dalia", "Ziad", "Amina", "Basel", "Rana", "Khaled",
+    "Nour", "Sami", "Lina", "Yara", "Marwan", "Dina", "Ali", "Hala", "Tamer", "Reem",
+]
+LAST_EN = [
+    "Fahmy", "Nassar", "Ibrahim", "Sultan", "Rashad", "Fouad", "Kamal", "Haddad",
+    "Barakat", "Selim", "Aziz", "Mansour", "Halabi", "Darwish", "Sabbagh", "Khoury",
+    "Zayed", "Riad", "Bishara", "Ghanem",
+]
+
+CITIES = ["الإسكندرية", "القاهرة", "المنصورة", "أسوان", "طنطا", "بورسعيد", "الجيزة", "الأقصر", "السويس", "دمياط"]
+JOBS = [
+    "مهندسة برمجيات", "مصمم جرافيك", "مدرّس رياضيات", "طبيب أسنان", "محاسب", "مترجمة",
+    "صيدلي", "مصوّر", "طالبة هندسة", "صاحب كافيه", "كاتب محتوى", "مهندس مدني",
+]
+HOBBIES = [
+    "القراءة", "التصوير", "الجري", "الطبخ", "السفر", "الموسيقى", "الرسم", "القهوة المختصة",
+    "كرة القدم", "البرمجة", "النباتات", "السينما",
+]
+
+BIO_TEMPLATES = [
+    "{job} · بحب {hobby} · {city}",
+    "{job}. {hobby} في وقت الفراغ.",
+    "{city} · {job} · أكتب لما أحتاج أفكر بصوت عالي.",
+    "{job} | {hobby} | قهوة الصبح مش رفاهية.",
+    "{job} في {city}. بحب {hobby} وبكره الزحمة.",
+    "بين {hobby} و{job}، يومي بيمشي.",
+    "{job} · محاولات صغيرة كل يوم · {city}",
+    "English below. {job} from {city}. Into {hobby}.",
+]
+
+# Each persona speaks with one of three voices, and the posts follow it.
+VOICES = ["egy", "msa", "en"]
+
+POST_TEMPLATES = {
+    "egy": [
+        "لسه صاحي من شوية وقررت إن النهاردة يوم قهوة زيادة ☕",
+        "قعدت أفكر في حاجة غريبة: إحنا بنصرف وقت أكتر في التخطيط من التنفيذ نفسه.",
+        "أحسن حاجة في {city} الصبح إن الشارع لسه فاضي.",
+        "جربت أعمل {food} بنفسي النهاردة. النتيجة: مقبولة، بس مش هكررها 😅",
+        "سؤال بجد: إيه أحسن حاجة أكلتها الأسبوع ده؟",
+        "الترافيك النهاردة كان تحفة… لو انت بتحب تقف مكانك ساعتين.",
+        "خلصت {task} أخيرًا. الإحساس حلو لما حاجة معلّقة تخلص.",
+        "أنا من الناس اللي بتقرا {hobby} عشان تنام، وبعدين تسهر.",
+        "حد جرب يمشي بدري من الشغل ويحس إنه غلط؟",
+        "أحب الحاجات الصغيرة: رسالة من صاحب قديم، أو قعدة على البحر من غير كلام.",
+        "كل مرة أقول هنام بدري، الشاي بيقولي لأ.",
+        "رأيي إن {task} محتاج وقت أكتر مما بنقول، ومحدش بيحسبه.",
+        "أول مرة أعمل {food} لوحدي وكانت طلعت حلوة. معجزة صغيرة.",
+        "المشوار كان طويل بس الرجوع كان worth it.",
+        "بقيت أقتنع إن أفضل قراراتي بتتاخد وأنا ماشي، مش قاعد.",
+        "لو حد عنده كافيه هادي في {city} يقولي، مش لاقي حاجة تنفع للشغل.",
+        "يوم كامل من غير موبايل: جربتها ساعتين بس وكفاية.",
+        "فيه حاجة مريحة في إنك تخلص شغل بدري وتقعد تتفرج على الناس.",
+        "أنا بحب {hobby} أكتر من أي حاجة، بس مبعملش غير مرة في الشهر.",
+        "دلوقتي بقيت بفهم قيمة النوم أكثر من أي وقت فات.",
+    ],
+    "msa": [
+        "فكرة صغيرة تستحق التجربة: اكتب ثلاث مهام فقط في يومك، لا أكثر.",
+        "قرأت اليوم عن أثر المشي على التفكير، والنتيجة تبدو منطقية جدًا.",
+        "أفضل ما تعلمته هذا الأسبوع: أن التأجيل غالبًا خوف متنكّر في صورة انشغال.",
+        "سؤال للنقاش: هل يمكن العمل العميق مع هذا الكم من الإشعارات؟",
+        "المدينة في الصباح الباكر مختلفة تمامًا عن المدينة في المساء.",
+        "أنهيت اليوم مراجعة {task}، وأعتقد أن التفاصيل الصغيرة هي الفارق الحقيقي.",
+        "أعدت قراءة كتاب عن {hobby}، ووجدت فيه ما لم ألاحظه في المرة الأولى.",
+        "التقدّم البطيء أفضل من الكمال المؤجل، هذه قناعتي الآن.",
+        "ما زلت أبحث عن أفضل طريقة لتوثيق ما أقرأه دون أن يتحول التوثيق إلى عمل إضافي.",
+        "لاحظت أنني أكتب أفضل حين أكتب على الورق أولًا.",
+        "القهوة الثالثة في اليوم قرار سيئ، لكنه قرار متكرر.",
+        "{city} تستحق زيارة في غير وقت الذروة.",
+        "كل مشروع يحتاج شخصًا يقول: كفى، هذا جيد بما يكفي.",
+        "تعلمت أن أقول لا قبل أن أتعلم كيف أقول نعم.",
+        "من الأشياء التي تغيرت عندي: صرت أُنهي ما أبدأه، ولو بشكل بسيط.",
+        "لو كان لديك ساعة إضافية كل يوم، فيما ستستخدمها؟",
+        "الطقس اليوم دعوة صريحة للبقاء في البيت مع كتاب.",
+        "أعدت ترتيب مكتبي، وهذا كل ما أنجزته. ويكفي.",
+        "ما يزعجني في الاجتماعات ليست مدتها، بل أنها بلا قرار.",
+        "التجربة التي لا تُكتب تنسى، والكتابة التي لا تُراجع تتكرر.",
+    ],
+    "en": [
+        "Spent the morning on {task} and only now noticed it is already afternoon.",
+        "A small thing that made today better: walking the long way home.",
+        "Question for people who work from home: how do you end the day?",
+        "Tried a new place for coffee in {city}. Good espresso, terrible chairs.",
+        "The best productivity advice I ever got was to write down what I actually did.",
+        "Still thinking about that book on {hobby}. The middle chapter is the whole point.",
+        "Unpopular opinion: most meetings could be a shared document and a deadline.",
+        "Spent an hour debugging something that turned out to be a typo. Classic.",
+        "Today's win: finished {task} before the third coffee.",
+        "If you could remove one thing from your daily routine, what would it be?",
+        "Learning to leave things unfinished at a good stopping point, not at exhaustion.",
+        "The city is quieter at 6am than I expected. Worth the alarm.",
+        "Made {food} from a recipe I found last week. Needed salt. Always needs salt.",
+        "Reading about {hobby} is a completely different hobby from doing it.",
+        "Small reminder that a walk fixes more than it should.",
+        "I keep a list of things I said I would learn. It is getting long.",
+        "Notes from today: two good decisions, one avoidable mistake, decent coffee.",
+        "Does anyone else plan the week on Sunday and abandon it by Tuesday?",
+        "A quiet feed is underrated. I would pay for chronological, honestly.",
+        "Started the day with {hobby} and it changed the whole mood.",
+    ],
+}
+
+FOODS = [
+    "كشري", "ملوخية", "فتة", "بشاميل", "شكشوكة", "مكرونة بالصلصة", "سمك مشوي", "فطير",
+    "pasta", "a lentil soup", "flatbread", "shakshuka",
+]
+TASKS = [
+    "مراجعة الكود", "تقرير الشهر", "تصميم الواجهة", "خطة الأسبوع", "المذاكرة",
+    "the migration", "the report", "a design review", "the weekly plan", "the rewrite",
+]
+
+COMMENTS = {
+    "egy": [
+        "جامد جدًا 👏", "أنا معاك في دي", "ضحكت بجد 😄", "متابعك", "حصل معايا نفس الحاجة",
+        "كلامك صح", "مش متفق بصراحة، بس محترم رأيك", "الله ينور", "تجربة حلوة",
+        "محتاج أجربها", "دي أحلى حاجة قريتها النهاردة", "بالتوفيق 🙌",
+    ],
+    "msa": [
+        "اتفق معك تمامًا.", "ملاحظة دقيقة، شكرًا لمشاركتها.", "هل جرّبت الطريقة الأخرى؟",
+        "كلام يحتاج وقفة فعلًا.", "أضفها إلى قائمة التجارب.", "تجربة تستحق النشر.",
+        "أرى الأمر بشكل مختلف قليلًا.", "شكرًا، استفدت منها.",
+    ],
+    "en": [
+        "This is great.", "Same here, honestly.", "Needs salt, always.", "Saving this one.",
+        "I had the same problem last week.", "Not sure I agree, but well put.",
+        "Adding this to my list.", "Ha, been there.", "Good reminder.", "Nice one 👏",
+    ],
+}
+
+
+@dataclass
+class Persona:
+    index: int
+    username: str
+    email: str
+    display_name: str
+    voice: str
+    bio: str
+    city: str
+    birthday: str
+    interests: list[str]
+    rng: random.Random
+    token: str | None = None
+    user_id: str | None = None
+    posts: list[str] = field(default_factory=list)
+
+
+def build_personas(count: int, email_base: str, seed: int) -> list[Persona]:
+    rng = random.Random(seed)
+    local, _, domain = email_base.partition("@")
+    domain = domain or "example.com"
+    personas: list[Persona] = []
+    used_usernames: set[str] = set()
+    for index in range(count):
+        person_rng = random.Random(seed * 1000 + index)
+        if index % 2 == 0:
+            first = person_rng.choice(FIRST_AR)
+            last = person_rng.choice(LAST_AR)
+            display = f"{first} {last}"
+        else:
+            first = person_rng.choice(FIRST_EN)
+            last = person_rng.choice(LAST_EN)
+            display = f"{first} {last}"
+        # Handles are latin for everyone: the platform's username rule is ascii, and
+        # plenty of people with Arabic names pick a latin handle anyway.
+        handle = f"{person_rng.choice(FIRST_EN).lower()}_{person_rng.choice(LAST_EN).lower()}"
+        handle = "".join(ch for ch in handle if ch.isalnum() or ch == "_").lower()
+        if not handle[0].isalpha():
+            handle = f"u{handle}"
+        username = f"{handle[:20]}{index + 1}"
+        while username in used_usernames:
+            username = f"{handle[:17]}{index + 1}{person_rng.randrange(10, 99)}"
+        used_usernames.add(username)
+        voice = VOICES[index % len(VOICES)]
+        city = person_rng.choice(CITIES)
+        job = person_rng.choice(JOBS)
+        hobbies = person_rng.sample(HOBBIES, 2)
+        bio = person_rng.choice(BIO_TEMPLATES).format(job=job, hobby=hobbies[0], city=city)
+        birthday = (
+            datetime(1978, 1, 1) + timedelta(days=person_rng.randrange(0, 6200))
+        ).date().isoformat()
+        personas.append(
+            Persona(
+                index=index,
+                username=username,
+                email=f"{local}+bsocial{index + 1:02d}@{domain}",
+                display_name=display,
+                voice=voice,
+                bio=bio,
+                city=city,
+                birthday=birthday,
+                interests=hobbies + [job],
+                rng=person_rng,
+            )
+        )
+    return personas
+
+
+def generate_posts(persona: Persona, count: int, taken: set[str], seed: int) -> list[str]:
+    """Write posts in the persona's own voice, never repeating a body.
+
+    The random source is derived from the run seed and the persona alone, so the
+    same seed always produces the same plan. That is what makes a second run add
+    nothing: the plan does not depend on what is already in the database.
+    """
+    rng = random.Random(seed * 100_003 + persona.index)
+    templates = POST_TEMPLATES[persona.voice]
+    bodies: list[str] = []
+    mine: set[str] = set()
+    attempts = 0
+    while len(bodies) < count and attempts < count * 80:
+        attempts += 1
+        template = rng.choice(templates)
+        body = template.format(
+            city=persona.city,
+            food=rng.choice(FOODS),
+            task=rng.choice(TASKS),
+            hobby=rng.choice(persona.interests),
+        )
+        if rng.random() < 0.18:
+            body = f"{body} #{rng.choice(['اليوم', 'شغل', 'قهوة', 'قراءة', 'Cairo', 'notes', 'build'])}"
+        # One account never repeats itself. Two different people saying something
+        # similar is what a real feed looks like, so a body another account already
+        # used is only avoided on a best-effort basis.
+        if body in mine:
+            continue
+        if body in taken and attempts < count * 60:
+            continue
+        mine.add(body)
+        taken.add(body)
+        bodies.append(body)
+    return bodies
+
+
+# ---------------------------------------------------------------------------
+# The run
+# ---------------------------------------------------------------------------
+
+
+def log(message: str) -> None:
+    print(message, flush=True)
+
+
+def register_or_login(client: Client, persona: Persona, password: str) -> None:
+    try:
+        result = client.post(
+            "/api/v1/auth/register",
+            {
+                "email": persona.email,
+                "username": persona.username,
+                "display_name": persona.display_name,
+                "password": password,
+            },
+        )
+        client.token = result["access_token"]
+        persona.user_id = result["user"]["id"]
+        return
+    except ApiError as error:
+        if error.status != 409:
+            raise
+    result = client.post("/api/v1/auth/login", {"email": persona.email, "password": password})
+    client.token = result["access_token"]
+    persona.user_id = result["user"]["id"]
+
+
+def accept_documents(client: Client) -> None:
+    pending = client.get("/api/v1/me/legal").get("pending", [])
+    for item in pending:
+        client.post(f"/api/v1/legal/{item['kind']}/accept", {"version": item["version"]})
+
+
+def existing_posts(client: Client, username: str) -> list[dict]:
+    """Every post this account already has, oldest page first."""
+    found: list[dict] = []
+    cursor = None
+    for _ in range(40):
+        path = f"/api/v1/users/{username}/posts?limit=50"
+        if cursor:
+            path += f"&cursor={cursor}"
+        page = client.get(path)
+        items = page.get("items", [])
+        found.extend(items)
+        cursor = page.get("next_cursor")
+        if not cursor or not items:
+            break
+    return found
+
+
+def seed_persona(
+    client: Client,
+    persona: Persona,
+    planned: list[str],
+    password: str,
+    state: dict,
+) -> int:
+    register_or_login(client, persona, password)
+    accept_documents(client)
+
+    avatar_key = f"avatar-{persona.index}"
+    if avatar_key not in state["media"]:
+        avatar = avatar_image(512, persona.rng)
+        media = client.upload("/api/v1/me/avatar", "avatar.png", avatar, "image/png")
+        state["media"][avatar_key] = media.get("id")
+    cover_key = f"cover-{persona.index}"
+    if cover_key not in state["media"]:
+        cover = gradient_image(800, 300, persona.rng, shapes=4)
+        media = client.upload("/api/v1/me/cover", "cover.png", cover, "image/png")
+        state["media"][cover_key] = media.get("id")
+
+    client.patch(
+        "/api/v1/me/profile",
+        {
+            "display_name": persona.display_name,
+            "bio": persona.bio,
+            "location": persona.city,
+            "birthday": persona.birthday,
+        },
+    )
+
+    existing = existing_posts(client, persona.username)
+    already = {item.get("body", "") for item in existing}
+    missing = [body for body in planned if body not in already]
+    created = 0
+    for position, body in enumerate(missing):
+        media_ids = []
+        # Roughly one post in five carries an image, which is what a real feed looks like.
+        if (persona.index + position) % 5 == 0:
+            media = client.upload("/api/v1/media/attachments", "photo.png", post_image(persona.rng), "image/png")
+            media_ids.append(media["id"])
+        post = client.post(
+            "/api/v1/posts",
+            {"body": body, "visibility": "public", "media_ids": media_ids},
+        )
+        persona.posts.append(post["id"])
+        state["posts"].append({"id": post["id"], "username": persona.username, "index": persona.index})
+        created += 1
+    return created
+
+
+def engage(
+    client: Client,
+    personas: list[Persona],
+    posts: list[dict],
+    seed: int,
+    state: dict,
+    save=None,
+) -> tuple[int, int, int]:
+    """Follows, reactions and comments between the seeded accounts."""
+    by_username = {persona.username: persona for persona in personas}
+    follows = 0
+    reactions = 0
+    comments = 0
+
+    for persona in personas:
+        client.token = persona.token
+        follow_rng = random.Random(f"{seed}:follows:{persona.username}")
+        targets = follow_rng.sample(personas, k=min(len(personas) - 1, 14))
+        for target in targets:
+            if target.username == persona.username:
+                continue
+            key = f"{persona.username}->{target.username}"
+            if key in state["follows"]:
+                continue
+            try:
+                client.post(f"/api/v1/users/{target.username}/follow")
+                state["follows"].append(key)
+                follows += 1
+            except ApiError as error:
+                if error.status not in (400, 409):
+                    raise
+
+    for position, post in enumerate(posts):
+        if save is not None and position and position % 25 == 0:
+            save()
+        author = by_username.get(post["username"])
+        if author is None:
+            continue
+        # Per-post randomness: the same post always attracts the same crowd, so a
+        # second run adds nothing.
+        post_rng = random.Random(f"{seed}:{post['id']}")
+        reactors = post_rng.sample(personas, k=min(len(personas) - 1, post_rng.randrange(0, 9)))
+        for reactor in reactors:
+            if reactor.username == author.username:
+                continue
+            key = f"{reactor.username}:{post['id']}"
+            if key in state["reactions"]:
+                continue
+            client.token = reactor.token
+            kind = post_rng.choice(["like", "like", "like", "love", "haha", "wow"])
+            try:
+                client.put(f"/api/v1/posts/{post['id']}/reaction", {"kind": kind})
+                state["reactions"].append(key)
+                reactions += 1
+            except ApiError as error:
+                if error.status not in (400, 403, 404, 409):
+                    raise
+        existing_commenters: set[str] | None = None
+        for _ in range(post_rng.randrange(0, 3)):
+            commenter = post_rng.choice(personas)
+            if commenter.username == author.username:
+                continue
+            key = f"{commenter.username}:{post['id']}"
+            if key in state["comments"]:
+                continue
+            # A comment cannot be posted twice, so ask the post who has already spoken
+            # instead of trusting only this run's bookkeeping.
+            if existing_commenters is None:
+                existing_commenters = set()
+                reader = Client(client.base)
+                reader.token = author.token
+                try:
+                    page = reader.get(f"/api/v1/posts/{post['id']}/comments?limit=50")
+                    for item in page.get("items", []):
+                        handle = (item.get("author") or {}).get("username")
+                        if handle:
+                            existing_commenters.add(handle)
+                except ApiError:
+                    pass
+            if commenter.username in existing_commenters:
+                continue
+            client.token = commenter.token
+            body = post_rng.choice(COMMENTS[commenter.voice])
+            try:
+                client.post(f"/api/v1/posts/{post['id']}/comments", {"body": body})
+                state["comments"].append(key)
+                comments += 1
+            except ApiError as error:
+                if error.status not in (400, 403, 404, 409):
+                    raise
+    return follows, reactions, comments
+
+
+def backdate(posts: list[dict], days: int, database_url: str) -> int:
+    """Spread the seeded posts across the last `days` days.
+
+    This is the one step that does not go through the API, because the API
+    deliberately does not let a client choose when a post was written: a
+    backdated post is something only a demo needs. It only ever touches posts
+    this script created, and only when `--backdate` is passed.
+    """
+    try:
+        import psycopg  # type: ignore
+    except ModuleNotFoundError:
+        log("  ! psycopg is not installed here; skipping --backdate")
+        return 0
+    if not database_url:
+        log("  ! no --database-url or DATABASE_URL; skipping --backdate")
+        return 0
+    url = database_url.replace("postgresql+psycopg://", "postgresql://")
+    now = datetime.now(timezone.utc)
+    updated = 0
+    with psycopg.connect(url) as connection:
+        with connection.cursor() as cursor:
+            for position, post in enumerate(posts):
+                # Spread evenly across the window, with a jitter in minutes so two
+                # posts rarely share a timestamp.
+                age_days = days * (position / max(len(posts) - 1, 1))
+                stamp = now - timedelta(days=age_days, minutes=(position * 37) % 1440)
+                cursor.execute(
+                    "UPDATE posts SET created_at = %s, updated_at = %s WHERE id = %s",
+                    (stamp, stamp, post["id"]),
+                )
+                updated += cursor.rowcount
+    return updated
+
+
+def load_state() -> dict:
+    if STATE_FILE.exists():
+        try:
+            data = json.loads(STATE_FILE.read_text())
+            data.setdefault("media", {})
+            data.setdefault("posts", [])
+            data.setdefault("follows", [])
+            data.setdefault("reactions", [])
+            data.setdefault("comments", [])
+            return data
+        except json.JSONDecodeError:
+            log(f"  ! {STATE_FILE.name} is not readable; starting a fresh record")
+    return {"media": {}, "posts": [], "follows": [], "reactions": [], "comments": []}
+
+
+def main() -> int:
+    global STATE_FILE
+    parser = argparse.ArgumentParser(description="Fill a Bsocial deployment with a demo crowd.")
+    parser.add_argument("--base-url", default="http://localhost:8080", help="Where the API answers.")
+    parser.add_argument("--count", type=int, default=50, help="How many accounts to create.")
+    parser.add_argument("--posts", type=int, default=30, help="Posts per account.")
+    parser.add_argument("--password", default=DEFAULT_PASSWORD, help="Password for the seeded accounts.")
+    parser.add_argument(
+        "--email-base",
+        default="demo@example.com",
+        help="Address the accounts are built from, using plus addressing (demo+bsocial01@example.com).",
+    )
+    parser.add_argument("--seed", type=int, default=20261220, help="Change it for a different crowd.")
+    parser.add_argument("--backdate", action="store_true", help="Spread the posts over --days days (demo only).")
+    parser.add_argument("--days", type=int, default=56, help="Window used by --backdate.")
+    parser.add_argument("--database-url", default="", help="Database for --backdate; defaults to DATABASE_URL.")
+    parser.add_argument("--skip-engagement", action="store_true", help="Accounts and posts only.")
+    parser.add_argument("--rps", type=float, default=20.0, help="Requests per second the seeder allows itself.")
+    parser.add_argument("--state-file", default=str(STATE_FILE), help="Where progress is recorded.")
+    args = parser.parse_args()
+
+    STATE_FILE = Path(args.state_file)
+
+    Client.min_interval = 1.0 / max(args.rps, 0.5)
+    started = time.time()
+    state = load_state()
+    personas = build_personas(args.count, args.email_base, args.seed)
+    log(f"Seeding {len(personas)} accounts with {args.posts} posts each against {args.base_url}")
+
+    taken_bodies: set[str] = set()
+    plan = {
+        persona.username: generate_posts(persona, args.posts, taken_bodies, args.seed)
+        for persona in personas
+    }
+    created_posts = 0
+    for persona in personas:
+        client = Client(args.base_url)
+        try:
+            created = seed_persona(client, persona, plan[persona.username], args.password, state)
+        except ApiError as error:
+            log(f"  ! {persona.username}: {error}")
+            return 1
+        persona.token = client.token
+        created_posts += created
+        STATE_FILE.write_text(json.dumps(state, indent=1))
+        log(f"  {persona.username:<24} {persona.display_name:<22} +{created} posts")
+
+    follows = reactions = comments = 0
+    if not args.skip_engagement:
+        log("Connecting the crowd: follows, reactions, comments")
+        catalogue: list[dict] = []
+        for persona in personas:
+            reader = Client(args.base_url)
+            reader.token = persona.token
+            for item in existing_posts(reader, persona.username):
+                catalogue.append({"id": item["id"], "username": persona.username, "index": persona.index})
+        state["posts"] = catalogue
+        follows, reactions, comments = engage(
+            Client(args.base_url), personas, catalogue, args.seed, state,
+            save=lambda: STATE_FILE.write_text(json.dumps(state, indent=1)),
+        )
+        log(f"  follows +{follows}, reactions +{reactions}, comments +{comments}")
+
+    if args.backdate and state["posts"]:
+        database_url = args.database_url or _env("DATABASE_URL")
+        updated = backdate(state["posts"], args.days, database_url)
+        log(f"  backdated {updated} posts across the last {args.days} days")
+
+    STATE_FILE.write_text(json.dumps(state, indent=1))
+    log(
+        f"Done in {time.time() - started:.0f}s: {len(personas)} accounts, "
+        f"{len(state['posts'])} posts total, {len(state['reactions'])} reactions, "
+        f"{len(state['comments'])} comments, {len(state['follows'])} follows."
+    )
+    return 0
+
+
+def _env(name: str) -> str:
+    import os
+
+    return os.environ.get(name, "")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
