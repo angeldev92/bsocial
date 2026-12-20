@@ -3,10 +3,24 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 // Shared setup for the reaction picker specs. The picker is a popover, so whether it fits
 // and whether its options can be tapped are layout questions that jsdom cannot answer:
 // these helpers exist to measure them in a real browser against a real stack.
+//
+// Requests are kept deliberately few. The API limits sign-ins to ten a minute, and a spec
+// that registers and signs in per case will trip that in CI, where every run shares one
+// stack: one account per spec, signed in once per test, and the language switched through
+// the account setting instead of another sign-in.
+
+export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 
 export const PASSWORD = 'Str0ngPassw0rd!';
 
-export function newAccount(prefix = 'pick') {
+export type Account = {
+  displayName: string;
+  username: string;
+  email: string;
+  password: string;
+};
+
+export function newAccount(prefix = 'pick'): Account {
   const suffix = Math.random().toString(36).slice(2, 8);
   return {
     displayName: 'Picker Fit',
@@ -16,19 +30,32 @@ export function newAccount(prefix = 'pick') {
   };
 }
 
+export function authorization(token: string) {
+  return { authorization: `Bearer ${token}` };
+}
+
 /**
- * Registers an account and signs it in through the API.
+ * Sets the account's language.
  *
- * The language is set on the account, not in localStorage: the client applies
- * `settings.language` on sign-in, so a localStorage preference is overwritten and an
- * "Arabic" run would silently measure the English layout.
+ * The language lives on the account, not in localStorage: the client applies
+ * `settings.language` on sign-in and on every bootstrap, so a localStorage preference is
+ * overwritten and an "Arabic" run would silently measure the English layout.
  */
+export async function setLanguage(api: APIRequestContext, token: string, language: 'en' | 'ar') {
+  const response = await api.patch('/api/v1/me/settings', {
+    headers: authorization(token),
+    data: { language },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+}
+
+/** Registers an account and signs it in through the API, with its language already set. */
 export async function registerAndSignIn(
-  request: APIRequestContext,
-  account: ReturnType<typeof newAccount>,
+  api: APIRequestContext,
+  account: Account,
   language: 'en' | 'ar' = 'en',
 ) {
-  const registered = await request.post('/api/v1/auth/register', {
+  const registered = await api.post('/api/v1/auth/register', {
     data: {
       email: account.email,
       username: account.username,
@@ -37,20 +64,16 @@ export async function registerAndSignIn(
     },
   });
   expect(registered.status(), await registered.text()).toBe(201);
-  const login = await request.post('/api/v1/auth/login', {
+  const login = await api.post('/api/v1/auth/login', {
     data: { email: account.email, password: account.password },
   });
   expect(login.status(), await login.text()).toBe(200);
   const token = (await login.json()).access_token as string;
-  const settings = await request.patch('/api/v1/me/settings', {
-    headers: { authorization: `Bearer ${token}` },
-    data: { language },
-  });
-  expect(settings.status(), await settings.text()).toBe(200);
+  await setLanguage(api, token, language);
   return token;
 }
 
-export async function signInThroughUi(page: Page, account: ReturnType<typeof newAccount>) {
+export async function signInThroughUi(page: Page, account: Account) {
   await page.goto('/login');
   await page.locator('input[type="email"]').fill(account.email);
   await page.locator('input[type="password"]').fill(account.password);
