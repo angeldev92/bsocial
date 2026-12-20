@@ -202,52 +202,41 @@ PALETTES = [
 
 
 def gradient_image(width: int, height: int, rng: random.Random, *, shapes: int = 3) -> bytes:
-    """A soft diagonal gradient with a few translucent circles over it."""
+    """A band of colour with a few soft blocks over it.
+
+    Rows are filled as whole slices, which keeps this fast enough to give every
+    image post its own picture instead of sharing a handful.
+    """
     start, end = PALETTES[rng.randrange(len(PALETTES))]
-    angle = rng.random()
+    lut = [_mix(start, end, index / 255) for index in range(256)]
     rows = bytearray(width * height * 3)
+    flip = rng.random() < 0.5
     for y in range(height):
-        for x in range(width):
-            t = ((x / max(width - 1, 1)) * angle + (y / max(height - 1, 1)) * (1 - angle))
-            r, g, b = _mix(start, end, min(max(t, 0.0), 1.0))
-            i = (y * width + x) * 3
-            rows[i] = r
-            rows[i + 1] = g
-            rows[i + 2] = b
+        shade = int(255 * (y / max(height - 1, 1)))
+        if flip:
+            shade = 255 - shade
+        r, g, b = lut[shade]
+        rows[y * width * 3 : (y + 1) * width * 3] = bytes((r, g, b)) * width
     for _ in range(shapes):
-        cx = rng.uniform(0, width)
-        cy = rng.uniform(0, height)
-        radius = rng.uniform(min(width, height) * 0.15, min(width, height) * 0.45)
-        tint = rng.choice([(255, 255, 255), (10, 10, 20), end])
-        strength = rng.uniform(0.06, 0.16)
-        x0, x1 = max(int(cx - radius), 0), min(int(cx + radius), width)
-        y0, y1 = max(int(cy - radius), 0), min(int(cy + radius), height)
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                dx, dy = x - cx, y - cy
-                if dx * dx + dy * dy > radius * radius:
-                    continue
-                i = (y * width + x) * 3
-                rows[i] = int(rows[i] + (tint[0] - rows[i]) * strength)
-                rows[i + 1] = int(rows[i + 1] + (tint[1] - rows[i + 1]) * strength)
-                rows[i + 2] = int(rows[i + 2] + (tint[2] - rows[i + 2]) * strength)
+        tint = rng.choice([(255, 255, 255), (8, 8, 16), end, start])
+        alpha = rng.uniform(0.05, 0.18)
+        w = rng.randrange(width // 6, max(width // 2, width // 6 + 2))
+        h = rng.randrange(height // 6, max(height // 2, height // 6 + 2))
+        x0 = rng.randrange(0, max(width - w, 1))
+        y0 = rng.randrange(0, max(height - h, 1))
+        for y in range(y0, min(y0 + h, height)):
+            base = y * width * 3
+            for x in range(x0, min(x0 + w, width)):
+                i = base + x * 3
+                rows[i] = int(rows[i] + (tint[0] - rows[i]) * alpha)
+                rows[i + 1] = int(rows[i + 1] + (tint[1] - rows[i + 1]) * alpha)
+                rows[i + 2] = int(rows[i + 2] + (tint[2] - rows[i + 2]) * alpha)
     return write_png(width, height, bytes(rows))
 
 
-_POST_IMAGES: list[bytes] = []
-
-
-def post_image(rng: random.Random) -> bytes:
-    """A small pool of drawings, shared across posts.
-
-    Drawing one image per post would make the run minutes longer for no visible
-    difference: the pool is wide enough that a feed does not look repetitive.
-    """
-    global _POST_IMAGES
-    if not _POST_IMAGES:
-        pool_rng = random.Random(4242)
-        _POST_IMAGES = [gradient_image(900, 700, pool_rng, shapes=2 + (index % 3)) for index in range(8)]
-    return rng.choice(_POST_IMAGES)
+def post_picture(seed: int, index: int) -> bytes:
+    """One picture per image post, reproducible from the seed."""
+    return gradient_image(720, 540, random.Random(f"{seed}:picture:{index}"), shapes=3 + index % 3)
 
 
 AVATAR_STYLES = ("circle", "split", "rings", "dots", "stripes", "quadrants")
@@ -297,6 +286,95 @@ def avatar_image(size: int, rng: random.Random) -> bytes:
             i = (y * size + x) * 3
             rows[i], rows[i + 1], rows[i + 2] = int(r), int(g), int(b)
     return write_png(size, size, bytes(rows))
+
+
+# ---------------------------------------------------------------------------
+# Reels: short abstract videos, rendered with ffmpeg
+# ---------------------------------------------------------------------------
+
+REEL_CAPTIONS = {
+    "egy": ["تجربة تصوير سريعة النهاردة 🎬", "حاجة صغيرة عملتها بالليل", "إضاءة الصبح أحلى حاجة"],
+    "msa": ["تجربة قصيرة في التصوير.", "مشهد بسيط، بلا كلام.", "ضوء الصباح دائمًا مختلف."],
+    "en": ["A quick test clip.", "Small thing I made tonight.", "Morning light again."],
+}
+
+
+def render_reel(index: int, out_path: Path) -> bool:
+    """Render one short vertical video. Needs ffmpeg; returns False when it is absent."""
+    import shutil
+    import subprocess
+
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        return False
+    rng = random.Random(f"reel:{index}")
+    start, end = PALETTES[index % len(PALETTES)]
+    hexcol = lambda c: "0x%02x%02x%02x" % c  # noqa: E731
+    seconds = 4 + index % 4
+    kind = index % 4
+    if kind == 0:
+        source = (
+            f"gradients=s=720x1280:d={seconds}:c0={hexcol(start)}:c1={hexcol(end)}"
+            f":speed=0.0{2 + index % 7}:nb_colors=2"
+        )
+    elif kind == 1:
+        source = f"cellauto=s=720x1280:rule={30 + index % 120}:random_fill_ratio=0.4:scroll=1"
+    elif kind == 2:
+        source = (
+            f"life=s=720x1280:mold=10:ratio=0.1{index % 9}:life_color={hexcol(end)}"
+            f":death_color={hexcol(start)}:mold_color=0x000000"
+        )
+    else:
+        source = f"mandelbrot=s=720x1280:end_scale=0.0{1 + index % 9}"
+    command = [
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", source, "-t", str(seconds), "-r", "24",
+        "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30",
+        "-movflags", "+faststart", str(out_path),
+    ]
+    result = subprocess.run(command, capture_output=True)
+    return result.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0
+
+
+def seed_reels(
+    personas: list[Persona],
+    count: int,
+    base_url: str,
+    state: dict,
+    save,
+) -> int:
+    """Publish `count` reels across the accounts, one video each."""
+    import tempfile
+
+    if count <= 0:
+        return 0
+    created = 0
+    done = {item["index"] for item in state["reels"]}
+    with tempfile.TemporaryDirectory() as workdir:
+        for index in range(count):
+            if index in done:
+                continue
+            persona = personas[index % len(personas)]
+            client = Client(base_url)
+            client.token = persona.token
+            path = Path(workdir) / f"reel-{index}.mp4"
+            if not render_reel(index, path):
+                log("  ! ffmpeg is not available; skipping reels")
+                break
+            video = path.read_bytes()
+            media = client.upload("/api/v1/media/attachments", f"reel-{index}.mp4", video, "video/mp4")
+            caption = random.Random(f"reel-caption:{index}").choice(REEL_CAPTIONS[persona.voice])
+            reel = client.post(
+                "/api/v1/reels",
+                {"media_id": media["id"], "caption": caption, "visibility": "public"},
+            )
+            state["reels"].append({"index": index, "username": persona.username, "id": reel["id"]})
+            created += 1
+            if created % 3 == 0:
+                save()
+                log(f"  reels: {created}/{count}")
+    save()
+    return created
 
 
 # ---------------------------------------------------------------------------
@@ -696,6 +774,9 @@ def seed_persona(
     planned: list[str],
     password: str,
     state: dict,
+    *,
+    seed: int,
+    image_every: int,
 ) -> int:
     register_or_login(client, persona, password)
     accept_documents(client)
@@ -728,8 +809,9 @@ def seed_persona(
     for position, body in enumerate(missing):
         media_ids = []
         # Roughly one post in five carries an image, which is what a real feed looks like.
-        if (persona.index + position) % 5 == 0:
-            media = client.upload("/api/v1/media/attachments", "photo.png", post_image(persona.rng), "image/png")
+        if (persona.index + position) % image_every == 0:
+            picture = post_picture(seed, persona.index * 1000 + position)
+            media = client.upload("/api/v1/media/attachments", "photo.png", picture, "image/png")
             media_ids.append(media["id"])
         post = client.post(
             "/api/v1/posts",
@@ -741,6 +823,95 @@ def seed_persona(
     return created
 
 
+REACTION_KINDS = [
+    ("like", 58), ("love", 16), ("haha", 12), ("wow", 8), ("sad", 3), ("angry", 3),
+]
+
+# Comments that fit the subject of the post rather than a generic "nice".
+COMMENT_TOPICS = {
+    "food": ["أنا جربتها وكانت حلوة", "المقادير إيه؟", "شكلها تجنن", "أنا بموت في الحاجة دي",
+             "recipe please?", "that looks great", "طب الوصفة بقى 😄"],
+    "work": ["ربنا يعينك", "أنا بمر بنفس الحاجة", "دي مشكلة حقيقية", "good luck with it",
+             "the struggle is real", "بالتوفيق 🙌"],
+    "coffee": ["أنا كمان بموت في القهوة", "قهوة الصبح مش رفاهية", "same here ☕",
+               "حد جرب البراد؟", "أحسن حاجة في اليوم"],
+    "city": ["أنا من هناك أصلاً", "المدينة دي ليها سحر", "أحسن وقت ليها الصبح",
+             "I miss that place", "أنا بحب المشي فيها"],
+    "reading": ["الكتاب إيه؟", "محتاج ترشيحات", "أنا قريت حاجة شبهها", "what are you reading?",
+                "adds to my list"],
+    "sport": ["بالتوفيق 💪", "أنا فاشل في الاستمرارية", "keep going", "أنا كمان بحاول"],
+    "general": ["كلامك صح", "اتفق معاك", "فكرة حلوة", "أنا معاك في دي", "متابعك",
+                "أجمل حاجة قريتها النهاردة", "محتاج أجربها", "true", "nice one",
+                "well said", "same here", "haha exactly"],
+}
+
+TOPIC_WORDS = {
+    "food": ["أكل", "طبخ", "مكرونة", "كشري", "ملوخية", "فطير", "شكشوكة", "وصفة", "سمك",
+             "food", "recipe", "salt", "pasta", "soup"],
+    "work": ["شغل", "كود", "تقرير", "اجتماع", "مشروع", "تصميم", "deadline", "work",
+             "meeting", "report", "debug", "migration"],
+    "coffee": ["قهوة", "شاي", "كافيه", "espresso", "coffee", "cafe"],
+    "city": ["القاهرة", "الإسكندرية", "المنصورة", "أسوان", "طنطا", "بورسعيد", "الجيزة",
+             "الأقصر", "السويس", "دمياط", "city", "street"],
+    "reading": ["كتاب", "قراءة", "قرأت", "book", "reading", "chapter"],
+    "sport": ["جري", "مشي", "كرة", "تمرين", "running", "walk", "football"],
+}
+
+
+def topic_of(body: str) -> str:
+    for topic, words in TOPIC_WORDS.items():
+        if any(word in body for word in words):
+            return topic
+    return "general"
+
+
+def engagement_shape(rng: random.Random, *, comments: bool) -> int:
+    """How much attention one post got.
+
+    Real platforms are not uniform: most posts get a handful of reactions, a few
+    get hundreds, and one or two carry thousands. The buckets below reproduce
+    that long tail instead of giving every post the same number.
+    """
+    roll = rng.random()
+    if comments:
+        if roll < 0.55:
+            return 0
+        if roll < 0.76:
+            return rng.randint(1, 2)
+        if roll < 0.90:
+            return rng.randint(3, 8)
+        if roll < 0.985:
+            return rng.randint(10, 30)
+        return rng.randint(35, 70)
+    if roll < 0.68:
+        return rng.randint(0, 4)
+    if roll < 0.94:
+        return rng.randint(18, 45)
+    if roll < 0.995:
+        return rng.randint(45, 49)
+    return rng.randint(700, 1800)
+
+
+def capped(count: int, audience_size: int) -> int:
+    """A post cannot be reacted to by more distinct accounts than exist.
+
+    With a small demo population the very top of the tail is unreachable, so a
+    viral post simply means "almost everyone".
+    """
+    return max(0, min(count, audience_size))
+
+
+def weighted_kind(rng: random.Random) -> str:
+    total = sum(weight for _, weight in REACTION_KINDS)
+    pick = rng.uniform(0, total)
+    upto = 0.0
+    for kind, weight in REACTION_KINDS:
+        upto += weight
+        if pick <= upto:
+            return kind
+    return "like"
+
+
 def engage(
     client: Client,
     personas: list[Persona],
@@ -748,17 +919,24 @@ def engage(
     seed: int,
     state: dict,
     save=None,
+    shard: int = 0,
+    shards: int = 1,
+    top_up: bool = False,
 ) -> tuple[int, int, int]:
     """Follows, reactions and comments between the seeded accounts."""
     by_username = {persona.username: persona for persona in personas}
-    follows = 0
-    reactions = 0
-    comments = 0
+    followers: dict[str, list[Persona]] = {persona.username: [] for persona in personas}
+    for key in state["follows"]:
+        follower, _, followed = key.partition("->")
+        if follower in followers:
+            followers[follower].append(by_username[followed]) if followed in by_username else None
 
+    # Follows first, so a reactor is usually someone who follows the author.
+    follows = 0
     for persona in personas:
         client.token = persona.token
         follow_rng = random.Random(f"{seed}:follows:{persona.username}")
-        targets = follow_rng.sample(personas, k=min(len(personas) - 1, 14))
+        targets = follow_rng.sample(personas, k=min(len(personas) - 1, 16))
         for target in targets:
             if target.username == persona.username:
                 continue
@@ -773,74 +951,94 @@ def engage(
                 if error.status not in (400, 409):
                     raise
 
+    # Rebuild the follower map with what we just created.
+    for key in state["follows"]:
+        follower, _, followed = key.partition("->")
+        if followed in followers and follower in by_username:
+            target = by_username[follower]
+            if target not in followers[followed]:
+                followers[followed].append(target)
+
+    done = set(state.get("engaged", []))
+    reactions = 0
+    comments = 0
     for position, post in enumerate(posts):
-        if save is not None and position and position % 25 == 0:
-            save()
+        if post["id"] in done and not top_up:
+            continue
+        # Parallel runs can take a slice of the posts each; the slice is a stable
+        # function of the post id, so two runs never pick the same post.
+        if shards > 1 and zlib.crc32(post["id"].encode()) % shards != shard:
+            continue
         author = by_username.get(post["username"])
         if author is None:
             continue
-        # Per-post randomness: the same post always attracts the same crowd, so a
-        # second run adds nothing.
-        post_rng = random.Random(f"{seed}:{post['id']}")
-        reactors = post_rng.sample(personas, k=min(len(personas) - 1, post_rng.randrange(0, 9)))
-        for reactor in reactors:
-            if reactor.username == author.username:
-                continue
-            key = f"{reactor.username}:{post['id']}"
-            if key in state["reactions"]:
-                continue
+        post_rng = random.Random(f"{seed}:engage:{post['id']}")
+        audience = followers.get(author.username) or []
+        body = post.get("body", "")
+
+        wanted = engagement_shape(post_rng, comments=False)
+        # Followers first, then everyone else: a post can draw a bigger crowd than
+        # the author's follower list, and a reaction from a stranger still counts.
+        order = [p for p in audience if p.username != author.username]
+        seen = {p.username for p in order}
+        rest = [p for p in personas if p.username not in seen and p.username != author.username]
+        post_rng.shuffle(rest)
+        pool = order + rest
+        wanted = capped(wanted, len(pool))
+        for reactor in pool[:wanted]:
             client.token = reactor.token
-            kind = post_rng.choice(["like", "like", "like", "love", "haha", "wow"])
             try:
-                client.put(f"/api/v1/posts/{post['id']}/reaction", {"kind": kind})
-                state["reactions"].append(key)
+                client.put(f"/api/v1/posts/{post['id']}/reaction", {"kind": weighted_kind(post_rng)})
                 reactions += 1
             except ApiError as error:
                 if error.status not in (400, 403, 404, 409):
                     raise
-        existing_commenters: set[str] | None = None
-        for _ in range(post_rng.randrange(0, 3)):
-            commenter = post_rng.choice(personas)
-            if commenter.username == author.username:
-                continue
-            key = f"{commenter.username}:{post['id']}"
-            if key in state["comments"]:
-                continue
-            # A comment cannot be posted twice, so ask the post who has already spoken
-            # instead of trusting only this run's bookkeeping.
-            if existing_commenters is None:
-                existing_commenters = set()
+
+        wanted_comments = 0 if top_up else capped(engagement_shape(post_rng, comments=True), len(pool))
+        if wanted_comments:
+            spoken: set[str] = set()
+            try:
                 reader = Client(client.base)
                 reader.token = author.token
+                page = reader.get(f"/api/v1/posts/{post['id']}/comments?limit=100")
+                for item in page.get("items", []):
+                    handle = (item.get("author") or {}).get("username")
+                    if handle:
+                        spoken.add(handle)
+            except ApiError:
+                pass
+            topic = topic_of(body)
+            for _ in range(wanted_comments):
+                commenter = post_rng.choice(audience) if audience and post_rng.random() < 0.7 else post_rng.choice(personas)
+                if commenter.username == author.username or commenter.username in spoken:
+                    continue
+                spoken.add(commenter.username)
+                client.token = commenter.token
+                text = post_rng.choice(COMMENT_TOPICS[topic])
                 try:
-                    page = reader.get(f"/api/v1/posts/{post['id']}/comments?limit=50")
-                    for item in page.get("items", []):
-                        handle = (item.get("author") or {}).get("username")
-                        if handle:
-                            existing_commenters.add(handle)
-                except ApiError:
-                    pass
-            if commenter.username in existing_commenters:
-                continue
-            client.token = commenter.token
-            body = post_rng.choice(COMMENTS[commenter.voice])
-            try:
-                client.post(f"/api/v1/posts/{post['id']}/comments", {"body": body})
-                state["comments"].append(key)
-                comments += 1
-            except ApiError as error:
-                if error.status not in (400, 403, 404, 409):
-                    raise
+                    client.post(f"/api/v1/posts/{post['id']}/comments", {"body": text})
+                    comments += 1
+                except ApiError as error:
+                    if error.status not in (400, 403, 404, 409):
+                        raise
+
+        done.add(post["id"])
+        if save is not None and position and position % 20 == 0:
+            state["engaged"] = sorted(done)
+            save()
+    state["engaged"] = sorted(done)
     return follows, reactions, comments
 
 
-def backdate(posts: list[dict], days: int, database_url: str) -> int:
-    """Spread the seeded posts across the last `days` days.
+def backdate(posts: list[dict], days: int, database_url: str, reels: list[dict] | None = None) -> int:
+    """Spread the seeded content across the last `days` days.
 
     This is the one step that does not go through the API, because the API
-    deliberately does not let a client choose when a post was written: a
-    backdated post is something only a demo needs. It only ever touches posts
-    this script created, and only when `--backdate` is passed.
+    deliberately does not let a client choose when something was written: a
+    backdated post is something only a demo needs. It only ever touches content
+    this script created, and only when `--backdate` is passed. Reactions and
+    comments are moved to after their post, so nothing answers a post that did
+    not exist yet.
     """
     try:
         import psycopg  # type: ignore
@@ -856,8 +1054,6 @@ def backdate(posts: list[dict], days: int, database_url: str) -> int:
     with psycopg.connect(url) as connection:
         with connection.cursor() as cursor:
             for position, post in enumerate(posts):
-                # Spread evenly across the window, with a jitter in minutes so two
-                # posts rarely share a timestamp.
                 age_days = days * (position / max(len(posts) - 1, 1))
                 stamp = now - timedelta(days=age_days, minutes=(position * 37) % 1440)
                 cursor.execute(
@@ -865,6 +1061,41 @@ def backdate(posts: list[dict], days: int, database_url: str) -> int:
                     (stamp, stamp, post["id"]),
                 )
                 updated += cursor.rowcount
+            for position, reel in enumerate(reels or []):
+                age_days = days * (position / max(len(reels or []) - 1, 1))
+                stamp = now - timedelta(days=age_days, minutes=(position * 53) % 1440)
+                cursor.execute(
+                    "UPDATE reels SET created_at = %s, updated_at = %s WHERE id = %s",
+                    (stamp, stamp, reel["id"]),
+                )
+            # Reactions and comments land minutes to days after their post, never before.
+            cursor.execute(
+                """
+                UPDATE reactions AS r
+                SET created_at = p.created_at + ((abs(hashtext(r.id::text)) % 4320) * interval '1 minute'),
+                    updated_at = p.created_at + ((abs(hashtext(r.id::text)) % 4320) * interval '1 minute')
+                FROM posts p
+                WHERE r.target_type = 'post' AND r.target_id = p.id
+                """
+            )
+            cursor.execute(
+                """
+                UPDATE comments AS c
+                SET created_at = p.created_at + ((abs(hashtext(c.id::text)) % 4320) * interval '1 minute'),
+                    updated_at = p.created_at + ((abs(hashtext(c.id::text)) % 4320) * interval '1 minute')
+                FROM posts p
+                WHERE c.content_id = p.content_id
+                """
+            )
+            cursor.execute(
+                """
+                UPDATE reactions AS r
+                SET created_at = rl.created_at + ((abs(hashtext(r.id::text)) % 720) * interval '1 minute'),
+                    updated_at = rl.created_at + ((abs(hashtext(r.id::text)) % 720) * interval '1 minute')
+                FROM reels rl
+                WHERE r.target_type = 'reel' AND r.target_id = rl.id
+                """
+            )
     return updated
 
 
@@ -877,10 +1108,12 @@ def load_state() -> dict:
             data.setdefault("follows", [])
             data.setdefault("reactions", [])
             data.setdefault("comments", [])
+            data.setdefault("reels", [])
+            data.setdefault("engaged", [])
             return data
         except json.JSONDecodeError:
             log(f"  ! {STATE_FILE.name} is not readable; starting a fresh record")
-    return {"media": {}, "posts": [], "follows": [], "reactions": [], "comments": []}
+    return {"media": {}, "posts": [], "follows": [], "reactions": [], "comments": [], "reels": [], "engaged": []}
 
 
 def main() -> int:
@@ -901,6 +1134,15 @@ def main() -> int:
     parser.add_argument("--database-url", default="", help="Database for --backdate; defaults to DATABASE_URL.")
     parser.add_argument("--skip-engagement", action="store_true", help="Accounts and posts only.")
     parser.add_argument("--rps", type=float, default=20.0, help="Requests per second the seeder allows itself.")
+    parser.add_argument("--image-every", type=int, default=4, help="One post in N carries a picture.")
+    parser.add_argument("--reels", type=int, default=0, help="How many reels to publish (needs ffmpeg).")
+    parser.add_argument("--shard", type=int, default=0, help="Which slice of the posts this run handles.")
+    parser.add_argument("--shards", type=int, default=1, help="How many slices to split the posts into.")
+    parser.add_argument(
+        "--top-up",
+        action="store_true",
+        help="Visit every post again and bring its reactions up to the target (idempotent).",
+    )
     parser.add_argument("--state-file", default=str(STATE_FILE), help="Where progress is recorded.")
     args = parser.parse_args()
 
@@ -921,7 +1163,10 @@ def main() -> int:
     for persona in personas:
         client = Client(args.base_url)
         try:
-            created = seed_persona(client, persona, plan[persona.username], args.password, state)
+            created = seed_persona(
+                client, persona, plan[persona.username], args.password, state,
+                seed=args.seed, image_every=max(args.image_every, 1),
+            )
         except ApiError as error:
             log(f"  ! {persona.username}: {error}")
             return 1
@@ -931,6 +1176,15 @@ def main() -> int:
         log(f"  {persona.username:<24} {persona.display_name:<22} +{created} posts")
 
     follows = reactions = comments = 0
+    reels_created = 0
+    if args.reels:
+        log(f"Publishing {args.reels} reels")
+        reels_created = seed_reels(
+            personas, args.reels, args.base_url, state,
+            save=lambda: STATE_FILE.write_text(json.dumps(state, indent=1)),
+        )
+        log(f"  reels +{reels_created}")
+
     if not args.skip_engagement:
         log("Connecting the crowd: follows, reactions, comments")
         catalogue: list[dict] = []
@@ -938,24 +1192,33 @@ def main() -> int:
             reader = Client(args.base_url)
             reader.token = persona.token
             for item in existing_posts(reader, persona.username):
-                catalogue.append({"id": item["id"], "username": persona.username, "index": persona.index})
+                catalogue.append(
+                    {
+                        "id": item["id"],
+                        "username": persona.username,
+                        "index": persona.index,
+                        "body": item.get("body", ""),
+                    }
+                )
         state["posts"] = catalogue
         follows, reactions, comments = engage(
             Client(args.base_url), personas, catalogue, args.seed, state,
             save=lambda: STATE_FILE.write_text(json.dumps(state, indent=1)),
+            shard=args.shard, shards=args.shards, top_up=args.top_up,
         )
         log(f"  follows +{follows}, reactions +{reactions}, comments +{comments}")
 
     if args.backdate and state["posts"]:
         database_url = args.database_url or _env("DATABASE_URL")
-        updated = backdate(state["posts"], args.days, database_url)
+        updated = backdate(state["posts"], args.days, database_url, state["reels"])
         log(f"  backdated {updated} posts across the last {args.days} days")
 
     STATE_FILE.write_text(json.dumps(state, indent=1))
     log(
         f"Done in {time.time() - started:.0f}s: {len(personas)} accounts, "
         f"{len(state['posts'])} posts total, {len(state['reactions'])} reactions, "
-        f"{len(state['comments'])} comments, {len(state['follows'])} follows."
+        f"{len(state['comments'])} comments, {len(state['follows'])} follows, "
+        f"{len(state['reels'])} reels."
     )
     return 0
 
