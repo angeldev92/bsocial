@@ -224,6 +224,9 @@ describe('comment reactions', () => {
     const picker = within(row).getByRole('group', { name: /choose a reaction/i });
     await user.click(within(picker).getByRole('button', { name: /^haha$/i }));
     await waitFor(() => expect(reactToCommentMock).toHaveBeenCalledWith('c1', 'haha'));
+    // The list is invalidated the way a reel reaction invalidates its own query, so the
+    // server's tallies replace the cached thread rather than living only in local state.
+    await waitFor(() => expect(commentsMock.mock.calls.length).toBeGreaterThan(1));
     await waitFor(() =>
       expect(within(row).queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument(),
     );
@@ -264,6 +267,14 @@ describe('comment reactions', () => {
     expect(within(row).getByRole('group', { name: /choose a reaction/i })).toBeInTheDocument();
     await user.click(screen.getByText('The first comment'));
     expect(within(row).queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
+  });
+
+  it('gives the comment trigger a 44px touch target', async () => {
+    wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
+    const row = await commentRow('The first comment');
+    const trigger = within(row).getByRole('button', { name: /^love$/i });
+    expect(trigger.className).toContain('h-11');
+    expect(trigger.className).toContain('min-w-11');
   });
 
   it('gives every comment picker option a 44px touch target', async () => {

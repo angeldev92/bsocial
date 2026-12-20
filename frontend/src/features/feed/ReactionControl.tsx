@@ -12,6 +12,17 @@ export function reactionTotal(counts: ReactionCounts): number {
   return REACTION_KINDS.reduce((total, kind) => total + (counts[kind] ?? 0), 0);
 }
 
+/** Roughly the picker's height: what it needs above the trigger to open upwards. */
+const PICKER_ROOM = 60;
+
+function scrollingAncestor(element: HTMLElement | null): HTMLElement | null {
+  for (let node = element?.parentElement ?? null; node; node = node.parentElement) {
+    const overflow = window.getComputedStyle(node).overflowY;
+    if (overflow === 'auto' || overflow === 'scroll') return node;
+  }
+  return null;
+}
+
 /** The kinds people actually picked, as small chips. Decorative: the total is read out. */
 export function ReactionGlyphs({ counts, limit = 3 }: { counts: ReactionCounts; limit?: number }) {
   const used = REACTION_KINDS.filter((kind) => (counts[kind] ?? 0) > 0);
@@ -51,6 +62,10 @@ export function ReactionControl({
 }) {
   const { t } = useI18n();
   const [pickerOpen, setPickerOpen] = useState(false);
+  // A comment near the top of a scrolling panel has no room above it, and a picker that
+  // opens upwards there is cut off by the panel's overflow. Measure on open and drop the
+  // picker below the trigger when the space above is too small.
+  const [dropUp, setDropUp] = useState(true);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const firstOptionRef = useRef<HTMLButtonElement | null>(null);
@@ -59,6 +74,15 @@ export function ReactionControl({
   const closePicker = () => {
     setPickerOpen(false);
     triggerRef.current?.focus();
+  };
+
+  const openPicker = () => {
+    const trigger = triggerRef.current;
+    if (trigger) {
+      const room = trigger.getBoundingClientRect().top - (scrollingAncestor(trigger)?.getBoundingClientRect().top ?? 0);
+      setDropUp(room >= PICKER_ROOM);
+    }
+    setPickerOpen(true);
   };
 
   useEffect(() => {
@@ -98,13 +122,17 @@ export function ReactionControl({
   };
 
   return (
-    <span className="relative inline-flex">
+    <div className="relative inline-flex">
       <Button
         ref={triggerRef}
         size="sm"
         variant="ghost"
-        className={cn('gap-1.5', compact && 'h-8 px-1.5 text-[11px]', reaction && 'text-[color:var(--primary)]')}
-        onClick={() => (pickerOpen ? closePicker() : setPickerOpen(true))}
+        className={cn(
+          'gap-1.5',
+          compact && 'h-11 min-w-11 px-1.5 text-[11px]',
+          reaction && 'text-[color:var(--primary)]',
+        )}
+        onClick={() => (pickerOpen ? closePicker() : openPicker())}
         aria-expanded={pickerOpen}
         aria-label={reaction ? t(`feed.reaction.${reaction}`) : t('feed.react')}
       >
@@ -138,7 +166,10 @@ export function ReactionControl({
           ref={pickerRef}
           role="group"
           aria-label={t('feed.reaction.picker')}
-          className="absolute bottom-full start-0 z-10 mb-1 flex w-max max-w-[calc(100vw-2rem)] flex-wrap items-center gap-1 rounded-xl border bg-surface-2 p-1 shadow-card"
+          className={cn(
+            'absolute start-0 z-10 flex w-max max-w-[calc(100vw-2rem)] flex-wrap items-center gap-1 rounded-xl border bg-surface-2 p-1 shadow-card',
+            dropUp ? 'bottom-full mb-1' : 'top-full mt-1',
+          )}
         >
           {REACTION_KINDS.map((kind, index) => (
             <button
@@ -158,6 +189,6 @@ export function ReactionControl({
           ))}
         </div>
       ) : null}
-    </span>
+    </div>
   );
 }

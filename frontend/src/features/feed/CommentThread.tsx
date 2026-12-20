@@ -61,7 +61,10 @@ export function CommentThread({ postId, avatarUrl, displayName }: { postId: stri
                 </div>
                 <div className="mt-1 flex items-center gap-3 text-[11px] text-muted">
                   <time dateTime={comment.created_at}>{formatDateTime(comment.created_at)}</time>
-                  <CommentReaction comment={comment} />
+                  <CommentReaction
+                    comment={comment}
+                    onReacted={() => void queryClient.invalidateQueries({ queryKey: ['comments', postId] })}
+                  />
                   {comment.can_delete ? (
                     <button
                       type="button"
@@ -84,7 +87,10 @@ export function CommentThread({ postId, avatarUrl, displayName }: { postId: stri
                     <p className="whitespace-pre-wrap break-words text-sm">{reply.body}</p>
                   </div>
                   <div className="mt-1 flex items-center gap-3 text-[11px] text-muted">
-                    <CommentReaction comment={reply} />
+                    <CommentReaction
+                      comment={reply}
+                      onReacted={() => void queryClient.invalidateQueries({ queryKey: ['comments', postId] })}
+                    />
                   </div>
                 </div>
               </div>

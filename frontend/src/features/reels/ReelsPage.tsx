@@ -444,7 +444,10 @@ function ReelCard({
                         {comment.body}
                       </p>
                       <div className="mt-1 flex items-center gap-3 text-[11px] text-muted">
-                        <CommentReaction comment={comment} />
+                        <CommentReaction
+                          comment={comment}
+                          onReacted={() => void queryClient.invalidateQueries({ queryKey: ['reel-comments', reel.id] })}
+                        />
                       </div>
                     </div>
                   </li>

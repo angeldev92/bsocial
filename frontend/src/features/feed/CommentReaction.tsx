@@ -14,7 +14,7 @@ import { ReactionControl, type ReactionCounts } from './ReactionControl';
  * The comment listing already carries the tallies and the viewer's own pick, so the
  * control starts from the payload and then keeps its own copy, the way a post card does.
  */
-export function CommentReaction({ comment }: { comment: Comment }) {
+export function CommentReaction({ comment, onReacted }: { comment: Comment; onReacted?: () => void }) {
   const { t } = useI18n();
   const toast = useToast();
   const [reaction, setReaction] = useState<ReactionKind | null>(comment.my_reaction);
@@ -28,6 +28,9 @@ export function CommentReaction({ comment }: { comment: Comment }) {
     onSuccess: (summary) => {
       setReaction(summary.my_reaction);
       setCounts(summary.reaction_counts ?? {});
+      // The same invalidation a reel reaction does: the server's tallies replace the
+      // cached list, while the payload copy above keeps the row instant.
+      onReacted?.();
     },
     onError: () => toast.push(t('feed.genericError'), 'error'),
   });
