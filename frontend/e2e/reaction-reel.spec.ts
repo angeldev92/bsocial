@@ -4,6 +4,7 @@ import { expect, request as playwrightRequest, test, type APIRequestContext, typ
 import {
   BASE_URL,
   authorization,
+  clearCommentReaction,
   measurePicker,
   newAccount,
   pickerLocator,
@@ -57,10 +58,13 @@ test.afterAll(async () => {
   await api.dispose();
 });
 
-async function reactionOnServer() {
+async function commentOnServer() {
   const listing = await api.get(`/api/v1/reels/${reelId}/comments`, { headers: authorization(token) });
-  const items = (await listing.json()).items as { my_reaction: string | null }[];
-  return items[0]?.my_reaction ?? null;
+  return (await listing.json()).items[0] as { id: string; my_reaction: string | null };
+}
+
+async function reactionOnServer() {
+  return (await commentOnServer()).my_reaction;
 }
 
 async function openReelComments(page: Page) {
@@ -96,6 +100,36 @@ async function tapEveryKind(page: Page) {
   }
 }
 
+/** Enter opens with the first option focused, Tab moves on, Enter picks, Escape restores. */
+async function keyboardWalk(page: Page) {
+  // Start from no reaction so Enter on a kind sets it instead of taking it back.
+  await clearCommentReaction(api, token, (await commentOnServer()).id);
+  const trigger = await openReelComments(page);
+  const picker = pickerLocator(page);
+  const options = picker.getByRole('button');
+
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(picker, 'Enter did not open the picker').toBeVisible();
+  await expect(options.nth(0), 'the first option did not take focus').toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(options.nth(1), 'Tab did not reach the second option').toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(picker, 'Enter on an option did not close the picker').toBeHidden();
+  await expect(trigger, 'focus did not return to the trigger').toBeFocused();
+  await expect
+    .poll(reactionOnServer, { message: 'the keyboard pick never reached the server', intervals: [200, 500, 1000] })
+    .toBe('love');
+
+  await page.keyboard.press('Enter');
+  await expect(picker, 'the picker did not reopen').toBeVisible();
+  await expect(options.nth(0), 'the first option did not take focus again').toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(picker, 'Escape did not close the picker').toBeHidden();
+  await expect(trigger, 'Escape did not return focus to the trigger').toBeFocused();
+}
+
 for (const width of [390, 320]) {
   test(`every reaction kind works on a reel with one comment at ${width}px, in both directions`, async ({
     page,
@@ -113,5 +147,6 @@ for (const width of [390, 320]) {
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await tapEveryKind(page);
+    await keyboardWalk(page);
   });
 }

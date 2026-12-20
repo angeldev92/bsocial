@@ -81,6 +81,16 @@ export async function signInThroughUi(page: Page, account: Account) {
   await page.waitForURL('**/home', { timeout: 30_000 });
 }
 
+/**
+ * Clears the viewer's reaction on a comment, so a check that presses Enter on a kind is
+ * always setting it rather than toggling it back off. Comment ids are shared by posts and
+ * reels: reactions on both live on the comment.
+ */
+export async function clearCommentReaction(api: APIRequestContext, token: string, commentId: string) {
+  const response = await api.delete(`/api/v1/comments/${commentId}/reaction`, { headers: authorization(token) });
+  expect([200, 404], await response.text()).toContain(response.status());
+}
+
 /** The picker itself, as opposed to the tally group, which has no pressed option. */
 export function pickerLocator(page: Page) {
   return page.locator('[role="group"]').filter({ has: page.locator('button[aria-pressed]') }).first();

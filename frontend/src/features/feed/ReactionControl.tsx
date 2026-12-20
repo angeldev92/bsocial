@@ -94,6 +94,9 @@ export function ReactionControl({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const firstOptionRef = useRef<HTMLButtonElement | null>(null);
+  // The panel is invisible until it has been placed, and a hidden element cannot take
+  // focus, so the first option is focused once placement has been applied.
+  const focusFirstOnOpen = useRef(false);
   const total = reactionTotal(counts);
   // The trigger's visible content is emoji and a bare number, and an aria-label replaces
   // it, so the label has to carry the count itself or the tally is lost to a screen reader.
@@ -112,6 +115,7 @@ export function ReactionControl({
     // Every opening measures the panel's natural size: a size carried over from the last
     // open would make this open's fit decision from a stale measurement.
     setPlacement(null);
+    focusFirstOnOpen.current = true;
     setPickerOpen(true);
   };
 
@@ -124,13 +128,23 @@ export function ReactionControl({
     const picker = pickerRef.current;
     if (!trigger || !picker) return;
     const rect = trigger.getBoundingClientRect();
+    // Measure without the constraints this function applied last time, or a panel that was
+    // narrowed or shortened would report that size as its natural one and never grow back.
+    const appliedMaxWidth = picker.style.maxWidth;
+    const appliedMaxHeight = picker.style.maxHeight;
+    picker.style.maxWidth = '';
+    picker.style.maxHeight = '';
     const naturalWidth = picker.offsetWidth;
-    const naturalHeight = picker.offsetHeight;
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-
     const widest = viewportWidth - GUTTER * 2;
     const width = Math.min(naturalWidth, widest);
+    // Height has to be measured at the width the panel will actually render at: a panel
+    // narrowed here wraps its options onto more rows and comes out taller than it was.
+    if (naturalWidth > widest) picker.style.maxWidth = `${widest}px`;
+    const naturalHeight = picker.offsetHeight;
+    picker.style.maxWidth = appliedMaxWidth;
+    picker.style.maxHeight = appliedMaxHeight;
     let left: number;
     if (rect.left + width + GUTTER <= viewportWidth) {
       left = rect.left;
@@ -175,6 +189,14 @@ export function ReactionControl({
     place();
   }, [pickerOpen, place]);
 
+  // Runs after the placement above has been applied and the panel is visible, which is the
+  // first moment it can actually take focus.
+  useLayoutEffect(() => {
+    if (!pickerOpen || !placement || !focusFirstOnOpen.current) return;
+    focusFirstOnOpen.current = false;
+    firstOptionRef.current?.focus();
+  }, [pickerOpen, placement]);
+
   // A fixed panel does not follow its trigger, so it is re-placed whenever the page or a
   // panel scrolls under it.
   useEffect(() => {
@@ -190,7 +212,6 @@ export function ReactionControl({
 
   useEffect(() => {
     if (!pickerOpen) return;
-    firstOptionRef.current?.focus();
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.stopPropagation();
