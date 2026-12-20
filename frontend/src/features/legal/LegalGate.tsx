@@ -19,7 +19,8 @@ export function LegalGate() {
   const legal = useQuery({ queryKey: ['legal-mine'], queryFn: () => api.legal.mine() });
 
   const accept = useMutation({
-    mutationFn: (input: { kind: string; version: string }) => api.legal.accept(input.kind, input.version),
+    mutationFn: (input: { items: { kind: string; version: string }[] }) =>
+      Promise.all(input.items.map((item) => api.legal.accept(item.kind, item.version))),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['legal-mine'] });
       toast.push(t('legal.accepted'), 'success');
@@ -37,24 +38,28 @@ export function LegalGate() {
         {t('legal.pendingTitle')}
       </h2>
       <p className="mt-1 text-xs text-muted">{t('legal.pendingBody')}</p>
-      <ul className="mt-3 space-y-2">
+      <ul className="mt-3 space-y-1">
         {pending.map((item) => (
           <li key={item.kind} className="flex flex-wrap items-center gap-2 text-sm">
             <Link to={`/${item.kind}`} className="link">
               {item.title}
             </Link>
             <span className="text-[11px] text-muted">{t('legal.version', { version: item.version })}</span>
-            <Button
-              size="sm"
-              className="ms-auto"
-              loading={accept.isPending && accept.variables?.kind === item.kind}
-              onClick={() => accept.mutate({ kind: item.kind, version: item.version })}
-            >
-              {t('legal.accept')}
-            </Button>
           </li>
         ))}
       </ul>
+      {/* One press for the whole set: three identical buttons stacked on top of each other
+          read as a mistake, and accepting them one at a time is a chore nobody asked for. */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          loading={accept.isPending}
+          onClick={() => accept.mutate({ items: pending.map((item) => ({ kind: item.kind, version: item.version })) })}
+        >
+          {pending.length > 1 ? t('legal.acceptAll', { count: pending.length }) : t('legal.accept')}
+        </Button>
+        <span className="text-[11px] text-muted">{t('legal.acceptHint')}</span>
+      </div>
     </div>
   );
 }

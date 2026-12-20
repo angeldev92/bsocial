@@ -61,6 +61,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen">
+      {/* The very first thing a keyboard reaches: it has to come before the sidebar in the
+          document, or the first Tab lands on the sidebar instead. */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-text focus:shadow-lg"
+      >
+        {t('common.skipToContent')}
+      </a>
+
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-bg-soft/80 px-4 py-6 backdrop-blur lg:flex">
         <Brand />
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label={t('nav.primary')}>
@@ -133,14 +142,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       ) : null}
-
-      {/* First thing a keyboard reaches, so nobody has to tab through the whole sidebar. */}
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-text focus:shadow-lg"
-      >
-        {t('common.skipToContent')}
-      </a>
 
       <main id="main" tabIndex={-1} className="px-4 pb-24 pt-6 lg:ms-64 lg:px-8 lg:pb-12">
         <div className="mx-auto w-full max-w-5xl animate-fade-up">
