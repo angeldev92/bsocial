@@ -111,7 +111,13 @@ export function ReactionControl({
     triggerRef.current?.focus();
   };
 
-  const openPicker = () => setPickerOpen(true);
+  const openPicker = () => {
+    // Measure the panel's natural width on every opening. Keeping the width the last open
+    // was narrowed to would make this open's fit decision from a constrained measurement,
+    // and the panel would then render wider than the space it was placed for.
+    setPlacement({ anchor: 'left', maxWidth: null });
+    setPickerOpen(true);
+  };
 
   const boundsOf = (trigger: HTMLElement): DOMRect => {
     const scroller = scrollingAncestor(trigger);
