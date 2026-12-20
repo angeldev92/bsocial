@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useI18n } from '@/i18n';
@@ -12,8 +12,7 @@ export function reactionTotal(counts: ReactionCounts): number {
   return REACTION_KINDS.reduce((total, kind) => total + (counts[kind] ?? 0), 0);
 }
 
-/** Roughly the picker's height: what it needs above the trigger to open upwards. */
-const PICKER_ROOM = 60;
+const GUTTER = 8;
 
 function scrollingAncestor(element: HTMLElement | null): HTMLElement | null {
   for (let node = element?.parentElement ?? null; node; node = node.parentElement) {
@@ -88,9 +87,13 @@ export function ReactionControl({
 }) {
   const { t } = useI18n();
   const [pickerOpen, setPickerOpen] = useState(false);
-  // A comment near the top of a scrolling panel has no room above it, and a picker that
-  // opens upwards there is cut off by the panel's overflow. Measure on open and drop the
-  // picker below the trigger when the space above is too small.
+  // Where the panel hangs is measured, never guessed: its rendered width decides which
+  // edge it aligns to and whether it has to be narrowed, and its rendered height (which
+  // changes once the options wrap) decides whether it opens upwards.
+  const [placement, setPlacement] = useState<{ anchor: 'left' | 'right' | 'center'; maxWidth: number | null }>({
+    anchor: 'left',
+    maxWidth: null,
+  });
   const [dropUp, setDropUp] = useState(true);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
@@ -108,14 +111,61 @@ export function ReactionControl({
     triggerRef.current?.focus();
   };
 
-  const openPicker = () => {
-    const trigger = triggerRef.current;
-    if (trigger) {
-      const room = trigger.getBoundingClientRect().top - (scrollingAncestor(trigger)?.getBoundingClientRect().top ?? 0);
-      setDropUp(room >= PICKER_ROOM);
-    }
-    setPickerOpen(true);
+  const openPicker = () => setPickerOpen(true);
+
+  const boundsOf = (trigger: HTMLElement): DOMRect => {
+    const scroller = scrollingAncestor(trigger);
+    if (scroller) return scroller.getBoundingClientRect();
+    // No scrolling ancestor: the viewport is what can clip it.
+    return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
   };
+
+  // Horizontal fit, in physical terms so it reads the same in both directions: hang from
+  // the trigger's left edge when the panel fits to the right of it, from the right edge
+  // when it only fits to the left, from the middle when that is the only way to keep one
+  // row, and narrow it to the roomier side when it fits none of those. Without this the
+  // panel ran off the viewport and the last kinds could not be tapped.
+  useLayoutEffect(() => {
+    if (!pickerOpen) return;
+    const trigger = triggerRef.current;
+    const picker = pickerRef.current;
+    if (!trigger || !picker) return;
+    const bounds = boundsOf(trigger);
+    const rect = trigger.getBoundingClientRect();
+    const width = picker.getBoundingClientRect().width;
+    const roomRight = bounds.right - rect.left;
+    const roomLeft = rect.right - bounds.left;
+    const middle = (rect.left + rect.right) / 2;
+    let anchor: 'left' | 'right' | 'center' = 'left';
+    let maxWidth: number | null = null;
+    if (width + GUTTER <= roomRight) {
+      anchor = 'left';
+    } else if (width + GUTTER <= roomLeft) {
+      anchor = 'right';
+    } else if (middle - width / 2 >= bounds.left + GUTTER && middle + width / 2 <= bounds.right - GUTTER) {
+      anchor = 'center';
+    } else if (roomRight >= roomLeft) {
+      maxWidth = Math.max(140, Math.floor(roomRight - GUTTER));
+    } else {
+      anchor = 'right';
+      maxWidth = Math.max(140, Math.floor(roomLeft - GUTTER));
+    }
+    setPlacement((current) =>
+      current.anchor === anchor && current.maxWidth === maxWidth ? current : { anchor, maxWidth },
+    );
+  }, [pickerOpen]);
+
+  // Vertical fit, measured after the width above is applied, so a panel that wrapped to
+  // two rows is measured at its real height rather than a one-row guess.
+  useLayoutEffect(() => {
+    if (!pickerOpen) return;
+    const trigger = triggerRef.current;
+    const picker = pickerRef.current;
+    if (!trigger || !picker) return;
+    const bounds = boundsOf(trigger);
+    const room = trigger.getBoundingClientRect().top - bounds.top;
+    setDropUp(room >= picker.getBoundingClientRect().height + GUTTER);
+  }, [pickerOpen, placement]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -198,8 +248,14 @@ export function ReactionControl({
           ref={pickerRef}
           role="group"
           aria-label={t('feed.reaction.picker')}
+          style={placement.maxWidth ? { maxWidth: placement.maxWidth } : undefined}
           className={cn(
-            'absolute start-0 z-10 flex w-max max-w-[calc(100vw-2rem)] flex-wrap items-center gap-1 rounded-xl border bg-surface-2 p-1 shadow-card',
+            'absolute z-10 flex w-max flex-wrap items-center gap-1 rounded-xl border bg-surface-2 p-1 shadow-card',
+            placement.anchor === 'left'
+              ? 'left-0'
+              : placement.anchor === 'right'
+                ? 'right-0'
+                : 'left-1/2 -translate-x-1/2',
             dropUp ? 'bottom-full mb-1' : 'top-full mt-1',
           )}
         >
