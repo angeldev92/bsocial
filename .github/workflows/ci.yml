@@ -6,8 +6,11 @@ on:
   pull_request:
 
 concurrency:
+  # Cancel superseded runs on pull requests only. On main every commit keeps its
+  # own full run; otherwise the next push cancels the previous commit's run and
+  # a green main stops meaning anything per-commit.
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:

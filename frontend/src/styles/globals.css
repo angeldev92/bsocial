@@ -333,6 +333,10 @@
     line-height: var(--leading-body);
     padding: var(--space-1) 0;
     resize: none;
+    /* A 5000-character post must not push the action row off screen. */
+    max-height: 40vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
 
   .composer-chip {

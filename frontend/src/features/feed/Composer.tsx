@@ -167,77 +167,80 @@ export function Composer({
             </div>
           ) : null}
           {error ? <p className="mt-2 text-xs text-[color:var(--danger)]">{error}</p> : null}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={fileInput}
-                type="file"
-                aria-hidden="true"
-                className="hidden"
-                accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm"
-                multiple
-                onChange={(event) => void addFiles(event.target.files)}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="gap-1.5 whitespace-nowrap"
-                loading={uploading}
-                onClick={() => fileInput.current?.click()}
-              >
-                <ImagePlus className="h-4 w-4" />
-                {uploading ? t('feed.uploading') : t('feed.addMedia')}
-              </Button>
-              <div className="relative">
-                <Button
-                  ref={stickerButton}
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="gap-1.5 whitespace-nowrap"
-                  onClick={() => (stickerOpen ? closeStickerPicker() : setStickerOpen(true))}
-                  aria-expanded={stickerOpen}
-                  aria-label={t('feed.stickers')}
-                >
-                  <Smile className="h-4 w-4" />
-                  {t('feed.sticker')}
-                </Button>
-                {stickerOpen ? (
-                  <StickerPicker
-                    onSelect={chooseSticker}
-                    onClose={closeStickerPicker}
-                    ignoreRef={stickerButton}
-                  />
-                ) : null}
-              </div>
-              <label className="sr-only" htmlFor="composer-visibility">
-                {t('feed.visibility')}
-              </label>
-              <select
-                id="composer-visibility"
-                className="composer-chip"
-                value={visibility}
-                onChange={(event) => setVisibility(event.target.value as Visibility)}
-              >
-                {options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.labelKey)}
-                  </option>
-                ))}
-              </select>
-              {/* Quiet by default: the count only appears when it is nearly a problem. */}
-              {remaining < 200 ? (
-                <span className="whitespace-nowrap text-caption text-[color:var(--danger)]">
-                  {t('feed.charsLeft', { count: remaining })}
-                </span>
-              ) : null}
-            </div>
-            <Button type="submit" className="min-w-[92px]" loading={busy} disabled={!trimmed && !sticker}>
-              {busy ? t('feed.posting') : t('feed.post')}
-            </Button>
-          </div>
         </div>
+      </div>
+      {/* Sibling of the avatar row so the hairline spans the whole card instead of
+          stopping at the avatar column, which read as a misaligned line in RTL. */}
+      <div className="mt-3 -mx-4 flex flex-nowrap items-center justify-between gap-2 border-t px-4 pt-3">
+        <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
+          <input
+            ref={fileInput}
+            type="file"
+            aria-hidden="true"
+            className="hidden"
+            accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm"
+            multiple
+            onChange={(event) => void addFiles(event.target.files)}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="gap-1.5 whitespace-nowrap"
+            loading={uploading}
+            aria-label={t('feed.addMedia')}
+            onClick={() => fileInput.current?.click()}
+          >
+            <ImagePlus className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">{uploading ? t('feed.uploading') : t('feed.addMedia')}</span>
+          </Button>
+          <div className="relative">
+            <Button
+              ref={stickerButton}
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="gap-1.5 whitespace-nowrap"
+              onClick={() => (stickerOpen ? closeStickerPicker() : setStickerOpen(true))}
+              aria-expanded={stickerOpen}
+              aria-label={t('feed.stickers')}
+            >
+              <Smile className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">{t('feed.sticker')}</span>
+            </Button>
+            {stickerOpen ? (
+              <StickerPicker
+                onSelect={chooseSticker}
+                onClose={closeStickerPicker}
+                ignoreRef={stickerButton}
+              />
+            ) : null}
+          </div>
+          <label className="sr-only" htmlFor="composer-visibility">
+            {t('feed.visibility')}
+          </label>
+          <select
+            id="composer-visibility"
+            className="composer-chip min-w-0 max-w-[8.5rem] shrink"
+            value={visibility}
+            onChange={(event) => setVisibility(event.target.value as Visibility)}
+          >
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {t(option.labelKey)}
+              </option>
+            ))}
+          </select>
+          {/* Quiet by default: the count only appears when it is nearly a problem. */}
+          {remaining < 200 ? (
+            <span className="hidden whitespace-nowrap text-caption text-[color:var(--danger)] sm:inline">
+              {t('feed.charsLeft', { count: remaining })}
+            </span>
+          ) : null}
+        </div>
+        <Button type="submit" className="min-w-[92px] shrink-0" loading={busy} disabled={!trimmed && !sticker}>
+          {busy ? t('feed.posting') : t('feed.post')}
+        </Button>
       </div>
     </form>
   );
