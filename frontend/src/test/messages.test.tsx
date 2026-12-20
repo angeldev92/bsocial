@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { I18nProvider } from '@/i18n';
@@ -244,7 +245,7 @@ describe('messages page', () => {
     fireEvent.click(screen.getByRole('button', { name: /stickers/i }));
     const sticker = await screen.findByRole('button', { name: /party/i });
     fireEvent.click(sticker);
-    await waitFor(() => expect(sendMock).toHaveBeenCalledWith('c1', '', null, '1f389'));
+    await waitFor(() => expect(sendMock).toHaveBeenCalledWith('c1', '', null, '1f389', null));
   });
 
   it('sends the draft over the API', async () => {
@@ -252,6 +253,48 @@ describe('messages page', () => {
     await screen.findByText('first message');
     fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'hello there' } });
     fireEvent.submit(screen.getByRole('button', { name: /send/i }).closest('form')!);
-    await waitFor(() => expect(sendMock).toHaveBeenCalledWith('c1', 'hello there', null, null));
+    await waitFor(() => expect(sendMock).toHaveBeenCalledWith('c1', 'hello there', null, null, null));
+  });
+
+  it('shows the quoted line when a message answers another', async () => {
+    messagesMock.mockResolvedValue({
+      items: [
+        {
+          id: 'm1',
+          conversation_id: 'c1',
+          sender: other,
+          body: 'first message',
+          media: null,
+          created_at: new Date().toISOString(),
+          is_mine: false,
+        },
+        {
+          id: 'm2',
+          conversation_id: 'c1',
+          sender: { ...other, id: 'me', username: 'me', display_name: 'Me' },
+          body: 'answering you',
+          media: null,
+          reply_to: { id: 'm1', sender_username: 'omar', excerpt: 'first message' },
+          created_at: new Date().toISOString(),
+          is_mine: true,
+        },
+      ],
+      has_more: false,
+    });
+    wrap();
+    await screen.findByText('answering you');
+    expect(screen.getAllByText('@omar').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('first message').length).toBeGreaterThan(1);
+  });
+
+  it('sends a reply with the id of the message it answers', async () => {
+    const user = userEvent.setup();
+    wrap();
+    await screen.findByText('first message');
+    await user.click(screen.getByRole('button', { name: /^reply$/i }));
+    expect(await screen.findByText(/replying to omar fathy/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'on it' } });
+    fireEvent.submit(screen.getByRole('button', { name: /send/i }).closest('form')!);
+    await waitFor(() => expect(sendMock).toHaveBeenCalledWith('c1', 'on it', null, null, 'm1'));
   });
 });

@@ -16,7 +16,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
 from app.core.errors import NotFoundError
 from app.core.rate_limit import enforce
-from app.models import User
+from app.models import Message, User
 from app.models.enums import UserRole, UserStatus
 from app.schemas.common import Message as MessageResponse
 from app.schemas.messaging import (
@@ -27,6 +27,7 @@ from app.schemas.messaging import (
     MessageCreate,
     MessageOut,
     MessagePage,
+    ReplyPreview,
 )
 from app.schemas.user import MediaOut
 from app.services import auth as auth_service
@@ -57,6 +58,19 @@ def _media(db, message) -> MediaOut | None:
     )
 
 
+def _reply_preview(db, message) -> ReplyPreview | None:
+    """The quoted line, trimmed to something a bubble can show."""
+    if not message.reply_to_id:
+        return None
+    quoted = db.get(Message, message.reply_to_id)
+    if quoted is None or quoted.deleted_at is not None:
+        return None
+    author = db.get(User, quoted.sender_id)
+    body = (quoted.body or "").strip().replace("\n", " ")
+    excerpt = body[:120] if body else "Attachment"
+    return ReplyPreview(id=quoted.id, sender_username=author.username if author else "unknown", excerpt=excerpt)
+
+
 def _message_out(db, message, viewer) -> MessageOut:
     sender = db.get(User, message.sender_id)
     return MessageOut(
@@ -66,6 +80,7 @@ def _message_out(db, message, viewer) -> MessageOut:
         body=message.body,
         sticker_id=message.sticker_id,
         media=_media(db, message),
+        reply_to=_reply_preview(db, message),
         created_at=message.created_at,
         is_mine=viewer is not None and message.sender_id == viewer.id,
     )
@@ -191,7 +206,7 @@ async def send_message(
     enforce(f"messages:{user.id}", limit=settings.rate_limit_messages_per_minute, window_seconds=60)
     conversation = messaging_service.get_conversation(db, conversation_id, user)
     message = messaging_service.send_message(
-        db, user, conversation, payload.body, payload.media_id, payload.sticker_id
+        db, user, conversation, payload.body, payload.media_id, payload.sticker_id, payload.reply_to_id
     )
     out = _message_out(db, message, user)
     # Live delivery to anyone with the conversation open. The socket layer reuses the

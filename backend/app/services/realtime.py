@@ -68,6 +68,7 @@ def message_event(message, *, sender_id: uuid.UUID) -> dict:
             "sender_id": str(sender_id),
             "body": message.body,
             "media_id": str(message.media_id) if message.media_id else None,
+            "reply_to_id": str(message.reply_to_id) if message.reply_to_id else None,
             "created_at": message.created_at.isoformat(),
         },
     }

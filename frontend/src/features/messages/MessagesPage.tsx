@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Check, Paperclip, Plus, Send, Smile, Sticker, X } from 'lucide-react';
+import { ArrowLeft, Check, Paperclip, Plus, Reply, Send, Smile, Sticker, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -12,7 +12,7 @@ import { useI18n } from '@/i18n';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/utils';
-import type { ConversationOut, Sticker as StickerType } from '@/lib/types';
+import type { ConversationOut, MessageOut, Sticker as StickerType } from '@/lib/types';
 import { StickerImage } from '@/features/stickers/StickerImage';
 import { StickerPicker } from '@/features/stickers/StickerPicker';
 import { EmojiPicker } from './EmojiPicker';
@@ -25,6 +25,8 @@ export function MessagesPage() {
   const queryClient = useQueryClient();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  // The message this draft answers, if any. Cleared on send or cancel.
+  const [replyTo, setReplyTo] = useState<MessageOut | null>(null);
   const [typingFrom, setTypingFrom] = useState<string | null>(null);
   const [live, setLive] = useState<LiveMessage[]>([]);
   const [picking, setPicking] = useState(false);
@@ -120,9 +122,10 @@ export function MessagesPage() {
 
   const sendMessage = useMutation({
     mutationFn: (input: { body: string; mediaId?: string | null; stickerId?: string | null }) =>
-      api.conversations.send(active!, input.body, input.mediaId ?? null, input.stickerId ?? null),
+      api.conversations.send(active!, input.body, input.mediaId ?? null, input.stickerId ?? null, replyTo?.id ?? null),
     onSuccess: () => {
       setDraft('');
+      setReplyTo(null);
       // The server also echoes the message over the socket; refetching keeps the
       // thread correct even when the socket is reconnecting.
       void queryClient.invalidateQueries({ queryKey: ['messages', active] });
@@ -429,7 +432,22 @@ export function MessagesPage() {
                           )}
                         </p>
                       ) : null}
-                      <div className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
+                      <div className={cn('group flex items-end gap-1', mine ? 'justify-end' : 'justify-start')}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyTo(message as MessageOut);
+                            draftInput.current?.focus();
+                          }}
+                          aria-label={t('messages.reply')}
+                          title={t('messages.reply')}
+                          className={cn(
+                            'mb-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-text sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100',
+                            mine ? 'order-first' : 'order-last',
+                          )}
+                        >
+                          <Reply className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                        </button>
                         <div
                           className={cn(
                             'max-w-[80%] rounded-2xl px-3 py-2 text-sm',
@@ -447,6 +465,23 @@ export function MessagesPage() {
                               </a>
                             )
                           ) : null}
+                          {'reply_to' in message && message.reply_to ? (
+                            <div
+                              className={cn(
+                                'mb-1 rounded-lg border-s-2 px-2 py-1 text-[11px]',
+                                mine
+                                  ? 'border-white/60 bg-white/15 text-white/85'
+                                  : 'border-[color:var(--primary)] bg-surface text-muted',
+                              )}
+                            >
+                              <span className="block font-semibold" dir="auto">
+                                @{message.reply_to.sender_username}
+                              </span>
+                              <span className="block truncate" dir="auto">
+                                {message.reply_to.excerpt}
+                              </span>
+                            </div>
+                          ) : null}
                           {body ? <p className="whitespace-pre-wrap break-words">{body}</p> : null}
                           <time className="mt-1 block text-[10px] opacity-70" dateTime={message.created_at}>
                             {formatDateTime(message.created_at)}
@@ -460,6 +495,25 @@ export function MessagesPage() {
                   <p className="py-6 text-center text-xs text-muted">{t('messages.placeholder')}</p>
                 ) : null}
               </div>
+
+              {replyTo ? (
+                <div className="flex items-start gap-2 border-t px-3 py-2 text-xs">
+                  <div className="min-w-0 flex-1 border-s-2 border-[color:var(--primary)] ps-2">
+                    <p className="font-semibold">{t('messages.replyingTo', { name: replyTo.sender.display_name })}</p>
+                    <p className="truncate text-muted" dir="auto">
+                      {replyTo.body || t('messages.attachment')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTo(null)}
+                    aria-label={t('messages.cancelReply')}
+                    className="grid h-7 w-7 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-text"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : null}
 
               <form
                 className="flex items-center gap-1.5 border-t px-3 py-3"

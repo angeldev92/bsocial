@@ -298,6 +298,7 @@ def send_message(
     body: str,
     media_id: uuid.UUID | None,
     sticker_id: str | None = None,
+    reply_to_id: uuid.UUID | None = None,
 ) -> Message:
     participant = _active_participant(db, conversation.id, user.id)
     if participant is None:
@@ -331,8 +332,20 @@ def send_message(
             if other_id != user.id and profile_service.is_blocked_between(db, user.id, other_id):
                 raise ForbiddenError("You cannot message this account")
 
+    if reply_to_id is not None:
+        # A reply may only quote a line from the same conversation: anything else would
+        # be a way to read a message from a thread the sender cannot open.
+        quoted = db.get(Message, reply_to_id)
+        if quoted is None or quoted.deleted_at is not None or quoted.conversation_id != conversation.id:
+            raise ValidationError("You can only reply to a message in this conversation")
+
     message = Message(
-        conversation_id=conversation.id, sender_id=user.id, body=text, media_id=media_id, sticker_id=sticker
+        conversation_id=conversation.id,
+        sender_id=user.id,
+        body=text,
+        media_id=media_id,
+        sticker_id=sticker,
+        reply_to_id=reply_to_id,
     )
     db.add(message)
     conversation.last_message_at = now()

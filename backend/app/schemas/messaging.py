@@ -24,6 +24,15 @@ class MessageCreate(BaseModel):
     body: str = Field(default="", max_length=4000)
     media_id: uuid.UUID | None = None
     sticker_id: str | None = Field(default=None, max_length=64)
+    reply_to_id: uuid.UUID | None = None
+
+
+class ReplyPreview(BaseModel):
+    """The line a message answers, small enough to sit above a bubble."""
+
+    id: uuid.UUID
+    sender_username: str
+    excerpt: str
 
 
 class MessageOut(BaseModel):
@@ -33,6 +42,7 @@ class MessageOut(BaseModel):
     sender: UserCard
     body: str
     media: MediaOut | None = None
+    reply_to: ReplyPreview | None = None
     created_at: datetime
     is_mine: bool
 

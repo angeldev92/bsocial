@@ -73,6 +73,11 @@ class Message(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     # A catalogue id, not a media row: the artwork ships with the frontend build.
     sticker_id: Mapped[str | None] = mapped_column(String(64))
+    # The message this one answers. SET NULL on delete: a reply outlives the line it
+    # quoted, it just stops showing the quote.
+    reply_to_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("messages.id", ondelete="SET NULL")
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (

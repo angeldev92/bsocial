@@ -210,6 +210,9 @@ export const dictionaries = {
     },
     messages: {
       title: 'Messages',
+      reply: 'Reply',
+      replyingTo: 'Replying to {name}',
+      cancelReply: 'Cancel reply',
       emoji: 'Emoji',
       sticker: 'Stickers',
       attach: 'Attach a photo or a file',
@@ -1063,6 +1066,9 @@ export const dictionaries = {
     },
     messages: {
       title: 'الرسائل',
+      reply: 'رد',
+      replyingTo: 'بترد على {name}',
+      cancelReply: 'إلغاء الرد',
       emoji: 'إيموجي',
       sticker: 'ستيكرز',
       attach: 'إرفاق صورة أو ملف',

@@ -111,6 +111,7 @@ async def messages_socket(websocket: WebSocket, token: Annotated[str, Query()] =
                         conversation,
                         body,
                         uuid.UUID(str(media_id)) if media_id else None,
+                        reply_to_id=uuid.UUID(str(data["reply_to_id"])) if data.get("reply_to_id") else None,
                     )
                     db.commit()
                     recipients = messaging_service.participant_ids(db, conversation.id)

@@ -249,3 +249,69 @@ def test_an_empty_message_is_still_refused(client, user, second_user):
         headers=auth_headers(second_user["access_token"]),
     )
     assert refused.status_code == 422, refused.text
+
+
+def _reply_conversation(client, a, b) -> dict:
+    response = client.post(
+        "/api/v1/conversations", json={"username": b["user"]["username"]}, headers=auth_headers(a["access_token"])
+    )
+    assert response.status_code in (200, 201), response.text
+    return response.json()
+
+
+def _reply_send(client, account, conversation_id, **body):
+    return client.post(
+        f"/api/v1/conversations/{conversation_id}/messages",
+        json={"body": "hello", **body},
+        headers=auth_headers(account["access_token"]),
+    )
+
+
+def test_a_message_can_answer_an_earlier_one(client, user, second_user):
+    conversation = _reply_conversation(client, user, second_user)
+    first = _reply_send(client, user, conversation["id"]).json()
+    # The first message is a request; the recipient accepts it before answering.
+    accepted = client.post(
+        f"/api/v1/conversations/{conversation['id']}/accept", headers=auth_headers(second_user["access_token"])
+    )
+    assert accepted.status_code == 200, accepted.text
+    reply = _reply_send(client, second_user, conversation["id"], body="answering you", reply_to_id=first["id"])
+    assert reply.status_code == 201, reply.text
+    quoted = reply.json()["reply_to"]
+    assert quoted["id"] == first["id"]
+    assert quoted["sender_username"] == user["user"]["username"]
+    assert quoted["excerpt"] == "hello"
+
+    # The quote survives a reload of the thread.
+    listed = client.get(
+        f"/api/v1/conversations/{conversation['id']}/messages", headers=auth_headers(user["access_token"])
+    ).json()
+    mine = next(item for item in listed["items"] if item["id"] == reply.json()["id"])
+    assert mine["reply_to"]["id"] == first["id"]
+
+
+def test_a_reply_cannot_quote_a_message_from_another_conversation(client, user, second_user):
+    third = register_user(client, display_name="Third Person")
+    ours = _reply_conversation(client, user, second_user)
+    theirs = _reply_conversation(client, user, third)
+    client.post(f"/api/v1/conversations/{theirs['id']}/accept", headers=auth_headers(third["access_token"]))
+    secret = _reply_send(client, third, theirs["id"], body="not for you").json()
+    assert "id" in secret, secret
+
+    client.post(f"/api/v1/conversations/{ours['id']}/accept", headers=auth_headers(second_user["access_token"]))
+    refused = _reply_send(client, second_user, ours["id"], reply_to_id=secret["id"])
+    assert refused.status_code == 422, refused.text
+    assert "in this conversation" in refused.text
+
+
+def test_a_reply_to_a_deleted_message_is_refused(client, user, second_user):
+    conversation = _reply_conversation(client, user, second_user)
+    first = _reply_send(client, user, conversation["id"]).json()
+    deleted = client.delete(
+        f"/api/v1/conversations/{conversation['id']}/messages/{first['id']}",
+        headers=auth_headers(user["access_token"]),
+    )
+    assert deleted.status_code == 200, deleted.text
+    client.post(f"/api/v1/conversations/{conversation['id']}/accept", headers=auth_headers(second_user["access_token"]))
+    refused = _reply_send(client, second_user, conversation["id"], reply_to_id=first["id"])
+    assert refused.status_code == 422, refused.text

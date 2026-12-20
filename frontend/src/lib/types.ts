@@ -608,6 +608,12 @@ export interface StoryViewer {
   viewed_at: string;
 }
 
+export interface ReplyPreview {
+  id: string;
+  sender_username: string;
+  excerpt: string;
+}
+
 export interface MessageOut {
   id: string;
   conversation_id: string;
@@ -615,6 +621,7 @@ export interface MessageOut {
   body: string;
   sticker_id?: string | null;
   media: Media | null;
+  reply_to?: ReplyPreview | null;
   created_at: string;
   is_mine: boolean;
 }
