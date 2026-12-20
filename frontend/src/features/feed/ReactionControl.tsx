@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Heart } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useI18n } from '@/i18n';
@@ -12,15 +13,10 @@ export function reactionTotal(counts: ReactionCounts): number {
   return REACTION_KINDS.reduce((total, kind) => total + (counts[kind] ?? 0), 0);
 }
 
+/** Space kept between the panel and whatever edge it is up against. */
 const GUTTER = 8;
-
-function scrollingAncestor(element: HTMLElement | null): HTMLElement | null {
-  for (let node = element?.parentElement ?? null; node; node = node.parentElement) {
-    const overflow = window.getComputedStyle(node).overflowY;
-    if (overflow === 'auto' || overflow === 'scroll') return node;
-  }
-  return null;
-}
+/** Space between the trigger and the panel. */
+const PICKER_GAP = 4;
 
 /**
  * The kinds people actually picked, as small chips.
@@ -63,6 +59,8 @@ export function ReactionGlyphs({
   );
 }
 
+type Placement = { top: number; left: number; maxWidth: number | null; maxHeight: number | null };
+
 /**
  * The reaction trigger and its picker.
  *
@@ -70,6 +68,11 @@ export function ReactionGlyphs({
  * and takes it back when the same kind is picked again, Escape and a click elsewhere
  * close the picker, focus moves to the first kind on open and back to the trigger on
  * close, and every option is a 44x44 target.
+ *
+ * The panel is portalled to the document and positioned in viewport coordinates. It has
+ * to be: every ancestor that scrolls or hides its overflow clips it, and a comment thread
+ * inside a reel card is three of those deep, so a panel nested in the trigger was cut off
+ * no matter how carefully it was placed inside that box.
  *
  * `onPick` may return a promise; the picker stays open until it settles and then closes,
  * so a slow request never leaves the menu looking like it did nothing.
@@ -87,14 +90,7 @@ export function ReactionControl({
 }) {
   const { t } = useI18n();
   const [pickerOpen, setPickerOpen] = useState(false);
-  // Where the panel hangs is measured, never guessed: its rendered width decides which
-  // edge it aligns to and whether it has to be narrowed, and its rendered height (which
-  // changes once the options wrap) decides whether it opens upwards.
-  const [placement, setPlacement] = useState<{ anchor: 'left' | 'right' | 'center'; maxWidth: number | null }>({
-    anchor: 'left',
-    maxWidth: null,
-  });
-  const [dropUp, setDropUp] = useState(true);
+  const [placement, setPlacement] = useState<Placement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const firstOptionRef = useRef<HTMLButtonElement | null>(null);
@@ -108,70 +104,89 @@ export function ReactionControl({
 
   const closePicker = () => {
     setPickerOpen(false);
+    setPlacement(null);
     triggerRef.current?.focus();
   };
 
   const openPicker = () => {
-    // Measure the panel's natural width on every opening. Keeping the width the last open
-    // was narrowed to would make this open's fit decision from a constrained measurement,
-    // and the panel would then render wider than the space it was placed for.
-    setPlacement({ anchor: 'left', maxWidth: null });
+    // Every opening measures the panel's natural size: a size carried over from the last
+    // open would make this open's fit decision from a stale measurement.
+    setPlacement(null);
     setPickerOpen(true);
   };
 
-  const boundsOf = (trigger: HTMLElement): DOMRect => {
-    const scroller = scrollingAncestor(trigger);
-    if (scroller) return scroller.getBoundingClientRect();
-    // No scrolling ancestor: the viewport is what can clip it.
-    return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
-  };
-
-  // Horizontal fit, in physical terms so it reads the same in both directions: hang from
-  // the trigger's left edge when the panel fits to the right of it, from the right edge
-  // when it only fits to the left, from the middle when that is the only way to keep one
-  // row, and narrow it to the roomier side when it fits none of those. Without this the
-  // panel ran off the viewport and the last kinds could not be tapped.
-  useLayoutEffect(() => {
-    if (!pickerOpen) return;
+  // Measured, never guessed: the panel's rendered width decides which side of the trigger
+  // it hangs from, and its rendered height (which changes once the options wrap) decides
+  // whether it sits above or below. Whichever way it goes it stays inside the viewport,
+  // and narrows or shortens rather than running off the edge.
+  const place = useCallback(() => {
     const trigger = triggerRef.current;
     const picker = pickerRef.current;
     if (!trigger || !picker) return;
-    const bounds = boundsOf(trigger);
     const rect = trigger.getBoundingClientRect();
-    const width = picker.getBoundingClientRect().width;
-    const roomRight = bounds.right - rect.left;
-    const roomLeft = rect.right - bounds.left;
-    const middle = (rect.left + rect.right) / 2;
-    let anchor: 'left' | 'right' | 'center' = 'left';
-    let maxWidth: number | null = null;
-    if (width + GUTTER <= roomRight) {
-      anchor = 'left';
-    } else if (width + GUTTER <= roomLeft) {
-      anchor = 'right';
-    } else if (middle - width / 2 >= bounds.left + GUTTER && middle + width / 2 <= bounds.right - GUTTER) {
-      anchor = 'center';
-    } else if (roomRight >= roomLeft) {
-      maxWidth = Math.max(140, Math.floor(roomRight - GUTTER));
-    } else {
-      anchor = 'right';
-      maxWidth = Math.max(140, Math.floor(roomLeft - GUTTER));
-    }
-    setPlacement((current) =>
-      current.anchor === anchor && current.maxWidth === maxWidth ? current : { anchor, maxWidth },
-    );
-  }, [pickerOpen]);
+    const naturalWidth = picker.offsetWidth;
+    const naturalHeight = picker.offsetHeight;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
 
-  // Vertical fit, measured after the width above is applied, so a panel that wrapped to
-  // two rows is measured at its real height rather than a one-row guess.
+    const widest = viewportWidth - GUTTER * 2;
+    const width = Math.min(naturalWidth, widest);
+    let left: number;
+    if (rect.left + width + GUTTER <= viewportWidth) {
+      left = rect.left;
+    } else if (rect.right - width - GUTTER >= 0) {
+      left = rect.right - width;
+    } else {
+      const centered = (rect.left + rect.right) / 2 - width / 2;
+      left = Math.min(Math.max(GUTTER, centered), viewportWidth - width - GUTTER);
+    }
+
+    let top: number;
+    let maxHeight: number | null = null;
+    if (rect.top - naturalHeight - PICKER_GAP >= GUTTER) {
+      top = rect.top - naturalHeight - PICKER_GAP;
+    } else if (rect.bottom + naturalHeight + PICKER_GAP <= viewportHeight - GUTTER) {
+      top = rect.bottom + PICKER_GAP;
+    } else {
+      const roomAbove = rect.top - PICKER_GAP - GUTTER;
+      const roomBelow = viewportHeight - rect.bottom - PICKER_GAP - GUTTER;
+      if (roomAbove >= roomBelow) {
+        maxHeight = Math.max(88, roomAbove);
+        top = rect.top - PICKER_GAP - maxHeight;
+      } else {
+        maxHeight = Math.max(88, roomBelow);
+        top = rect.bottom + PICKER_GAP;
+      }
+    }
+
+    setPlacement((current) =>
+      current &&
+      Math.abs(current.top - top) < 0.5 &&
+      Math.abs(current.left - left) < 0.5 &&
+      current.maxWidth === (naturalWidth > widest ? widest : null) &&
+      current.maxHeight === maxHeight
+        ? current
+        : { top, left, maxWidth: naturalWidth > widest ? widest : null, maxHeight },
+    );
+  }, []);
+
   useLayoutEffect(() => {
     if (!pickerOpen) return;
-    const trigger = triggerRef.current;
-    const picker = pickerRef.current;
-    if (!trigger || !picker) return;
-    const bounds = boundsOf(trigger);
-    const room = trigger.getBoundingClientRect().top - bounds.top;
-    setDropUp(room >= picker.getBoundingClientRect().height + GUTTER);
-  }, [pickerOpen, placement]);
+    place();
+  }, [pickerOpen, place]);
+
+  // A fixed panel does not follow its trigger, so it is re-placed whenever the page or a
+  // panel scrolls under it.
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onScroll = () => place();
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [pickerOpen, place]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -180,6 +195,7 @@ export function ReactionControl({
       if (event.key === 'Escape') {
         event.stopPropagation();
         setPickerOpen(false);
+        setPlacement(null);
         triggerRef.current?.focus();
       }
     }
@@ -188,6 +204,7 @@ export function ReactionControl({
       if (!target) return;
       if (pickerRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
       setPickerOpen(false);
+      setPlacement(null);
       triggerRef.current?.focus();
     }
     document.addEventListener('keydown', onKeyDown);
@@ -208,6 +225,43 @@ export function ReactionControl({
       closePicker();
     }
   };
+
+  const picker = pickerOpen
+    ? createPortal(
+        <div
+          ref={pickerRef}
+          role="group"
+          aria-label={t('feed.reaction.picker')}
+          style={{
+            position: 'fixed',
+            top: placement?.top ?? 0,
+            left: placement?.left ?? 0,
+            maxWidth: placement?.maxWidth ?? undefined,
+            maxHeight: placement?.maxHeight ?? undefined,
+            visibility: placement ? undefined : 'hidden',
+          }}
+          className="z-50 flex w-max flex-wrap items-center gap-1 overflow-y-auto rounded-xl border bg-surface-2 p-1 shadow-card"
+        >
+          {REACTION_KINDS.map((kind, index) => (
+            <button
+              key={kind}
+              ref={index === 0 ? firstOptionRef : undefined}
+              type="button"
+              onClick={() => pick(kind)}
+              aria-label={t(`feed.reaction.${kind}`)}
+              aria-pressed={reaction === kind}
+              className={cn(
+                'flex h-11 w-11 items-center justify-center rounded-lg text-lg leading-none transition-transform hover:scale-105 focus-visible:scale-105',
+                reaction === kind && 'bg-surface',
+              )}
+            >
+              <span aria-hidden>{REACTION_GLYPHS[kind]}</span>
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )
+    : null;
 
   return (
     <div className="relative inline-flex">
@@ -249,40 +303,7 @@ export function ReactionControl({
           </>
         )}
       </Button>
-      {pickerOpen ? (
-        <div
-          ref={pickerRef}
-          role="group"
-          aria-label={t('feed.reaction.picker')}
-          style={placement.maxWidth ? { maxWidth: placement.maxWidth } : undefined}
-          className={cn(
-            'absolute z-10 flex w-max flex-wrap items-center gap-1 rounded-xl border bg-surface-2 p-1 shadow-card',
-            placement.anchor === 'left'
-              ? 'left-0'
-              : placement.anchor === 'right'
-                ? 'right-0'
-                : 'left-1/2 -translate-x-1/2',
-            dropUp ? 'bottom-full mb-1' : 'top-full mt-1',
-          )}
-        >
-          {REACTION_KINDS.map((kind, index) => (
-            <button
-              key={kind}
-              ref={index === 0 ? firstOptionRef : undefined}
-              type="button"
-              onClick={() => pick(kind)}
-              aria-label={t(`feed.reaction.${kind}`)}
-              aria-pressed={reaction === kind}
-              className={cn(
-                'flex h-11 w-11 items-center justify-center rounded-lg text-lg leading-none transition-transform hover:scale-105 focus-visible:scale-105',
-                reaction === kind && 'bg-surface',
-              )}
-            >
-              <span aria-hidden>{REACTION_GLYPHS[kind]}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {picker}
     </div>
   );
 }

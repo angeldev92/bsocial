@@ -1,38 +1,10 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { measurePicker, newAccount, pickerLocator, registerAndSignIn, signInThroughUi } from './support';
 
 // The reaction picker is a popover, so whether it fits is a layout question that jsdom
 // cannot answer. These run against a real stack at the two widths where it was reported
 // broken, and open it six times in a row: a panel narrowed on one open used to be
 // measured as if that narrow width were its natural one on the next.
-
-const PASSWORD = 'Str0ngPassw0rd!';
-
-function newAccount() {
-  const suffix = Math.random().toString(36).slice(2, 8);
-  return {
-    displayName: 'Picker Fit',
-    username: `pick${suffix}`,
-    email: `picker-${suffix}@example.com`,
-    password: PASSWORD,
-  };
-}
-
-async function registerAndSignIn(request: APIRequestContext, account: ReturnType<typeof newAccount>) {
-  const registered = await request.post('/api/v1/auth/register', {
-    data: {
-      email: account.email,
-      username: account.username,
-      display_name: account.displayName,
-      password: account.password,
-    },
-  });
-  expect(registered.status(), await registered.text()).toBe(201);
-  const login = await request.post('/api/v1/auth/login', {
-    data: { email: account.email, password: account.password },
-  });
-  expect(login.status(), await login.text()).toBe(200);
-  return (await login.json()).access_token as string;
-}
 
 async function seedPostWithComment(request: APIRequestContext, token: string, body: string) {
   const headers = { authorization: `Bearer ${token}` };
@@ -47,57 +19,18 @@ async function seedPostWithComment(request: APIRequestContext, token: string, bo
   return created.id as string;
 }
 
-type Geometry = {
-  left: number;
-  right: number;
-  width: number;
-  height: number;
-  options: { label: string; inside: boolean; tappable: boolean }[];
-};
-
-async function measurePicker(page: Page): Promise<Geometry | null> {
-  // Measure after the browser has painted, so a placement React applies in a layout effect
-  // and any late reflow from the thread loading are both settled.
-  await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
-  return page.evaluate(() => {
-    const group = Array.from(document.querySelectorAll('[role="group"]')).find((element) =>
-      element.querySelector('button[aria-pressed]'),
-    );
-    if (!group) return null;
-    const box = group.getBoundingClientRect();
-    const options = Array.from(group.querySelectorAll('button')).map((option) => {
-      const rect = option.getBoundingClientRect();
-      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      return {
-        label: option.getAttribute('aria-label') ?? '',
-        inside:
-          rect.left >= -0.5 &&
-          rect.right <= window.innerWidth + 0.5 &&
-          rect.top >= -0.5 &&
-          rect.bottom <= window.innerHeight + 0.5,
-        tappable: Boolean(hit && (option === hit || option.contains(hit))),
-      };
-    });
-    return { left: box.left, right: box.right, width: box.width, height: box.height, options };
-  });
-}
-
 for (const width of [390, 320]) {
-  for (const lang of ['en', 'ar']) {
+  for (const lang of ['en', 'ar'] as const) {
     test(`the comment reaction picker fits on every open at ${width}px (${lang})`, async ({ page, request }) => {
       const account = newAccount();
-      const token = await registerAndSignIn(request, account);
+      const token = await registerAndSignIn(request, account, lang);
       const postId = await seedPostWithComment(request, token, `Picker fit ${width} ${lang} ${Date.now()}`);
 
       await page.setViewportSize({ width, height: 800 });
-      await page.addInitScript((language) => window.localStorage.setItem('bsocial.lang', language), lang);
-      await page.goto('/login');
-      await page.locator('input[type="email"]').fill(account.email);
-      await page.locator('input[type="password"]').fill(account.password);
-      await page.locator('button[type="submit"]').first().click();
-      await page.waitForURL('**/home', { timeout: 30_000 });
+      await signInThroughUi(page, account);
+      // The account's language decides the direction, so this is the check that the run
+      // really is in the language it claims to be.
+      await expect(page.locator('html')).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
 
       await page.goto(`/p/${postId}`);
       await page.getByRole('button', { name: /comment|تعليق/i }).first().click();
@@ -107,8 +40,8 @@ for (const width of [390, 320]) {
       // The thread's own fetch changes the card's height; measure only once it has landed.
       await expect(page.getByText('First comment', { exact: true })).toBeVisible();
       await page.waitForLoadState('networkidle');
-      const picker = page.locator('[role="group"]').filter({ has: page.locator('button[aria-pressed]') }).first();
 
+      const picker = pickerLocator(page);
       const layouts: string[] = [];
       for (let open = 1; open <= 6; open += 1) {
         await trigger.click();

@@ -230,14 +230,14 @@ describe('comment reactions', () => {
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
     await user.click(within(row).getByRole('button', { name: /^love/i }));
-    const picker = within(row).getByRole('group', { name: /choose a reaction/i });
+    const picker = screen.getByRole('group', { name: /choose a reaction/i });
     await user.click(within(picker).getByRole('button', { name: /^haha/i }));
     await waitFor(() => expect(reactToCommentMock).toHaveBeenCalledWith('c1', 'haha'));
     // The list is invalidated the way a reel reaction invalidates its own query, so the
     // server's tallies replace the cached thread rather than living only in local state.
     await waitFor(() => expect(commentsMock.mock.calls.length).toBeGreaterThan(1));
     await waitFor(() =>
-      expect(within(row).queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument(),
     );
     expect(within(row).getByRole('button', { name: /^haha/i })).toBeInTheDocument();
     expect(within(row).getByText('3')).toBeInTheDocument();
@@ -249,7 +249,7 @@ describe('comment reactions', () => {
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
     await user.click(within(row).getByRole('button', { name: /^love/i }));
-    const picker = within(row).getByRole('group', { name: /choose a reaction/i });
+    const picker = screen.getByRole('group', { name: /choose a reaction/i });
     await user.click(within(picker).getByRole('button', { name: /^love/i }));
     await waitFor(() => expect(unreactToCommentMock).toHaveBeenCalledWith('c1'));
     await waitFor(() => expect(within(row).getByRole('button', { name: /^react/i })).toBeInTheDocument());
@@ -261,10 +261,10 @@ describe('comment reactions', () => {
     const row = await commentRow('The first comment');
     const trigger = within(row).getByRole('button', { name: /^love/i });
     await user.click(trigger);
-    const picker = within(row).getByRole('group', { name: /choose a reaction/i });
+    const picker = screen.getByRole('group', { name: /choose a reaction/i });
     expect(within(picker).getByRole('button', { name: /^like/i })).toHaveFocus();
     await user.keyboard('{Escape}');
-    expect(within(row).queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
 
@@ -273,9 +273,9 @@ describe('comment reactions', () => {
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
     await user.click(within(row).getByRole('button', { name: /^love/i }));
-    expect(within(row).getByRole('group', { name: /choose a reaction/i })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /choose a reaction/i })).toBeInTheDocument();
     await user.click(screen.getByText('The first comment'));
-    expect(within(row).queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /choose a reaction/i })).not.toBeInTheDocument();
   });
 
   it('names the tally on the comment trigger for screen readers', async () => {
@@ -297,7 +297,7 @@ describe('comment reactions', () => {
     wrap(<CommentThread postId="p1" avatarUrl={null} displayName="Test Person" />);
     const row = await commentRow('The first comment');
     await user.click(within(row).getByRole('button', { name: /^love/i }));
-    const options = within(within(row).getByRole('group', { name: /choose a reaction/i })).getAllByRole('button');
+    const options = within(screen.getByRole('group', { name: /choose a reaction/i })).getAllByRole('button');
     expect(options).toHaveLength(6);
     for (const option of options) {
       expect(option.className).toContain('h-11');
